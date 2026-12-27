@@ -435,6 +435,8 @@ Volumes, output device, window positions and the chosen display screen belong to
 
 **Manual checks:** two-screen use, unplugging the second screen, audible loop gaps, crossfade smoothness, and the 8-hour run.
 
+**CI:** GitHub Actions runs type checking, lint, unit and savefile tests, end-to-end tests, and the Windows installer build on branch pushes and pull requests. Each successful default-branch push creates a prerelease with the Windows installer. Large-file, performance and manual checks remain separate.
+
 ## 8. Milestones
 
 1. **Risky parts first**: two windows, crossfading images, and audio streamed directly from a ZIP over 4 GB.
