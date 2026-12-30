@@ -28,6 +28,8 @@ interface UiState {
   recentFiles: string[];
   saving: number | null;
   importing: { done: number; total: number } | null;
+  /** Share of the work done, from 0 to 1, while normalizing. */
+  normalising: number | null;
   searchRequest: number;
   volumes: AppSettings["volumes"];
   outputDeviceId: string;
@@ -44,6 +46,7 @@ export const useUi = create<UiState>(() => ({
   recentFiles: [],
   saving: null,
   importing: null,
+  normalising: null,
   searchRequest: 0,
   volumes: { master: bus, audio: bus, effects: bus },
   outputDeviceId: "",

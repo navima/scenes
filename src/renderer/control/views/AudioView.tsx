@@ -3,10 +3,11 @@ import type { Id, Tag, Track } from "../../../shared/model.ts";
 import { FileButton, formatTime, GainSlider, sortTags, TagInput, TagPicker, TextField, useFileDrop } from "../components/common.tsx";
 import { VirtualList } from "../components/widgets.tsx";
 import { importTracks } from "../media.ts";
+import { cancelNormalise, normaliseTracks } from "../normalize.ts";
 import { findTag, normaliseTag, replaceTag, setTrackTag, tagUsage } from "../state/edits.ts";
 import { audio, useLive } from "../state/live.ts";
 import { edit, getProject, useProject } from "../state/project.ts";
-import { ask, confirm } from "../state/ui.ts";
+import { ask, confirm, useUi } from "../state/ui.ts";
 
 const ROW_HEIGHT = 44;
 
@@ -73,6 +74,7 @@ export function AudioView() {
               </option>
             ))}
           </select>
+          <NormaliseButton tracks={tracks} selected={selected} />
           <span className="hint">
             {visible.length} of {tracks.length} tracks
           </span>
@@ -106,6 +108,32 @@ export function AudioView() {
       </section>
       <TagManager />
     </div>
+  );
+}
+
+function NormaliseButton({ tracks, selected }: { tracks: Track[]; selected: ReadonlySet<Id> }) {
+  const progress = useUi((s) => s.normalising);
+  if (progress !== null) {
+    return (
+      <>
+        <span className="busy" role="status">
+          Normalizing {Math.floor(progress * 100)}%
+        </span>
+        <button type="button" onClick={cancelNormalise}>
+          Cancel
+        </button>
+      </>
+    );
+  }
+  return (
+    <button
+      type="button"
+      disabled={tracks.length === 0}
+      title="Set track volumes so that they sound equally loud"
+      onClick={() => void normaliseTracks(selected.size > 0 ? tracks.filter((t) => selected.has(t.id)) : tracks)}
+    >
+      {selected.size > 0 ? "Normalize selected" : "Normalize all"}
+    </button>
   );
 }
 

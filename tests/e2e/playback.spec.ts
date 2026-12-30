@@ -96,3 +96,16 @@ test("fullscreen, and losing the display's screen (DW-3, DW-5)", async ({ folder
   await expectShown(display, "red");
   expect(running.errors).toEqual([]);
 });
+
+test("MU-10 Normalize sets track volumes, as one undo step", async ({ folder }) => {
+  running = await launch(folder, await buildProject(folder));
+  const { control } = running;
+  await control.getByRole("button", { name: "Audio", exact: true }).click();
+  const volume = control.getByRole("slider", { name: "Volume of Ambush" });
+  await expect(volume).toHaveValue("0");
+  await control.getByRole("button", { name: "Normalize all" }).click();
+  await expect(control.getByText("2 tracks normalized.")).toBeVisible();
+  await expect(volume).not.toHaveValue("0");
+  await control.getByRole("button", { name: /Undo/ }).click();
+  await expect(volume).toHaveValue("0");
+});

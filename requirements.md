@@ -99,6 +99,7 @@ Example with `Time = night` and `Weather = rain`, where Time is listed first:
 - **MU-5** The GM must be able to rename, merge and delete tags. Filters update accordingly, and deletion first shows where the tag is used.
 - **MU-6** The library must be searchable by title and artist, filterable by tag, and able to show untagged tracks.
 - **MU-7** Each track must have a volume adjustment to even out loud and quiet files.
+- **MU-10** A **Normalize** button should set the volume adjustment of the selected tracks, or of all tracks if none are selected, so that each plays at -18 LUFS (ITU-R BS.1770). A boost must not push a track's loudest sample past full scale, and the result stays within the range of the volume control. Silent tracks are left unchanged. It is one undo step, can be cancelled, and must not load a whole track into memory.
 
 **Scene filter.** A track fits when it has every tag in *all of*, at least one tag in *any of*, and no tag in *none of*. An empty list adds no restriction.
 
@@ -270,6 +271,7 @@ effects   ------------------------> effects bus  --+
 
 - Web Audio handles mixing, with equal-power curves for crossfades.
 - Tracks are streamed through media elements, never fully decoded into memory. Ten minutes of decoded stereo audio takes about 230 MB.
+- Loudness measurement (MU-10) decodes tracks in small pieces in a pool of web workers: several tracks at once, and long tracks in 5-minute chunks.
 - Effects are decoded ahead of time for low latency, within a bounded cache. Effects longer than 60 seconds are streamed.
 
 ### 5.5 Media access
