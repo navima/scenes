@@ -32,6 +32,8 @@ export interface OpenedProject {
   project: Project;
   filePath: string | null;
   issues: MediaIssue[];
+  /** The last save in the file was incomplete, so the one before it was opened. */
+  isEarlierSave: boolean;
   /** Present when the project was recovered after a crash. */
   recovered: { live: LiveState | null; savefileChanged: boolean; unsaved: boolean } | null;
 }

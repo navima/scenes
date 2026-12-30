@@ -313,13 +313,24 @@ my-campaign.scenes
 
 ### 6.2 Save process
 
-1. Take a snapshot of the project. Editing can continue.
-2. Write a complete new archive to a temporary file in the same folder. Unchanged media is copied from the old archive, new media from the working folder. Unreferenced media is left out.
-3. Flush it to disk and verify the archive's directory and manifest.
-4. Briefly pause media reads, close the old archive, replace it atomically, and reopen. Buffered audio covers the pause.
-5. If any step fails, delete the temporary file and keep the old savefile and all unsaved work.
+Take a snapshot of the project first. Editing can continue. If any step fails, undo what was written and keep the old save and all unsaved work.
 
-**Cost of this choice:** every save rewrites the whole archive, so it needs free space equal to the project size and takes time proportional to it. The app checks free space first. Updating the ZIP in place would be faster, but a crash could destroy the project.
+**Appending** is the normal way to save to the open file. It takes time proportional to what changed, not to the size of the project.
+
+1. After the end of the archive, write new media, the manifest and a complete new ZIP directory. Unchanged media is not touched or copied; the new directory refers to it where it is.
+2. Flush to disk.
+3. Write the ZIP end record and flush again. Only this makes the new save count.
+4. Reopen the file and verify its directory and manifest.
+
+Bytes of the previous save are never overwritten, so a crash cannot damage it. If the file does not end in a complete save, the app opens the last complete one before that and tells the GM. Other ZIP tools may refuse such a file until the next save, which rewrites it.
+
+**Rewriting** is used for the first save, Save as, the first save after a format upgrade, a file that another program replaced or that ends in an interrupted save, and when more than 25% of the file would be unused.
+
+1. Write a complete new archive to a temporary file in the same folder. Unchanged media is copied from the old archive, new media from the working folder. Unreferenced media is left out.
+2. Flush it to disk and verify the archive's directory and manifest.
+3. Briefly pause media reads, close the old archive, replace it atomically, and reopen. Buffered audio covers the pause.
+
+**Cost of this choice:** deleted media and old manifests stay in the file until it is rewritten. Save as always leaves them out, so use it before sharing a file that contained something private. Rewriting needs free space equal to the project size and takes time proportional to it. Free space is checked before either kind of save. Media checksums are only compared while rewriting, because appending does not read existing media.
 
 ### 6.3 Crash recovery
 
@@ -424,7 +435,7 @@ Volumes, output device, window positions and the chosen display screen belong to
 
 - Save and reopen gives an identical project and identical media.
 - An archive over 4 GB works.
-- A process killed at each save step leaves a valid savefile.
+- A process killed at each step of appending and of rewriting leaves a valid savefile, and so does an append cut off at any point.
 - A full disk, a damaged archive, a newer version and malicious entry names are handled.
 
 **End-to-end tests** (Playwright with Electron):

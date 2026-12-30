@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { createWriteStream } from "node:fs";
-import { copyFile, mkdir, mkdtemp, readdir, readFile, rm, stat, truncate, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, readdir, readFile, rename, rm, stat, truncate, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Writable } from "node:stream";
@@ -74,6 +74,12 @@ async function makeSaved(): Promise<{ session: ProjectSession; project: Project;
   return { session, project: { ...project, saveId }, image, audio };
 }
 
+const withEffect = (project: Project, asset: Asset): Project => ({
+  ...project,
+  assets: [...project.assets, asset],
+  effects: [{ id: "added", assetId: asset.id, name: "Added", gainDb: 0 }],
+});
+
 async function writeZip(path: string, entries: [string, Buffer, boolean][], rename?: [string, string]): Promise<void> {
   const zip = new yazl.ZipFile();
   for (const [name, data, compress] of entries) zip.addBuffer(data, name, { compress });
@@ -138,20 +144,63 @@ describe("save and open", () => {
   });
 });
 
-describe("saving never damages the existing file (SV-2)", () => {
-  const steps: SaveStep[] = ["started", "written", "flushed", "verified", "closed", "replaced", "reopened"];
+describe("appending (6.2)", () => {
+  it("adds only what changed and leaves earlier bytes alone", async () => {
+    const { session, project, image, audio } = await makeSaved();
+    const before = await readFile(file);
+    await session.save({ ...project, name: "Renamed" }, file);
+    const renamed = await readFile(file);
+    expect(renamed.subarray(0, before.length)).toEqual(before);
+    expect(renamed.length - before.length).toBeLessThan(5000);
 
-  it.each(steps)("survives being killed at step %s", async (step) => {
+    const { asset } = await importTo(session, "new.wav", makeWav(0.5), "audio");
+    await session.save(withEffect(project, asset), file);
+    const extended = await readFile(file);
+    expect(extended.subarray(0, renamed.length)).toEqual(renamed);
+    expect(extended.length - renamed.length).toBeLessThan(asset.byteLength + 5000);
+
+    const opened = await reopen();
+    expect(opened.issues).toEqual([]);
+    expect(opened.session.openedEarlierSave).toBe(false);
+    expect(await readAll(opened.session, image)).toEqual(png);
+    expect(await readAll(opened.session, audio)).toEqual(wav);
+    for (const s of [session, opened.session]) expect(sha(await readAll(s, asset))).toBe(asset.id);
+  });
+
+  it("rewrites the file when too much of it is unused", async () => {
+    const { session, project } = await makeSaved();
+    await session.save({ ...project, tracks: [] }, file);
+    expect((await stat(file)).size).toBeLessThan(wav.length / 2);
+  });
+
+  it("rewrites the file when another program replaced it", async () => {
+    const { session, project, audio } = await makeSaved();
+    const { size } = await stat(file);
+    await rename(file, join(root, "moved"));
+    await writeFile(file, Buffer.alloc(size, 1));
+    await session.save(project, file);
+    expect(await readAll((await reopen()).session, audio)).toEqual(wav);
+  });
+});
+
+describe("saving never damages the existing file (SV-2)", () => {
+  const steps: Record<"append" | "rewrite", SaveStep[]> = {
+    append: ["started", "appended", "committed", "reopened"],
+    rewrite: ["started", "written", "flushed", "verified", "closed", "replaced", "reopened"],
+  };
+  const cases = (["append", "rewrite"] as const).flatMap((mode) => steps[mode].map((step) => [mode, step] as const));
+
+  it.each(cases)("survives being killed during %s at step %s", async (mode, step) => {
     const { session, image, audio } = await makeSaved();
     await session.close();
     const child = join(import.meta.dirname, "crash-child.ts");
-    const failure = await promisify(execFile)(process.execPath, [child, work, file, step]).catch((error) => error);
+    const failure = await promisify(execFile)(process.execPath, [child, work, file, step, mode]).catch((error) => error);
     expect(failure.code).not.toBe(3);
 
     const [recovery] = await ProjectSession.listRecoveries(work);
     expect(recovery).toMatchObject({ projectName: "Edited", unsaved: true });
 
-    const replaced = step === "replaced" || step === "reopened";
+    const replaced = step === "committed" || step === "replaced" || step === "reopened";
     const opened = await reopen();
     expect(opened.project.name).toBe(replaced ? "Edited" : "Campaign");
     expect(await readAll(opened.session, image)).toEqual(png);
@@ -166,18 +215,70 @@ describe("saving never damages the existing file (SV-2)", () => {
   it("refuses to start without enough space, and cleans up when the disk fills", async () => {
     const { session, project } = await makeSaved();
     const before = await readFile(file);
-    await expect(session.save(project, file, undefined, { freeBytes: async () => 100 })).rejects.toThrow(/free space/);
+    for (const rewrite of [false, true]) {
+      await expect(session.save(project, file, undefined, { rewrite, freeBytes: async () => 100 })).rejects.toThrow(/free space/);
+    }
     const createOutput = () =>
       new Writable({
         write: (_chunk, _encoding, done) => done(Object.assign(new Error("full"), { code: "ENOSPC" })),
       });
-    await expect(session.save(project, file, undefined, { createOutput })).rejects.toThrow(/disk is full/);
+    await expect(session.save(project, file, undefined, { rewrite: true, createOutput })).rejects.toThrow(/disk is full/);
     expect(await readFile(file)).toEqual(before);
     expect((await readdir(root)).filter((n) => n.endsWith(".tmp"))).toEqual([]);
     await session.save(project, file);
   });
 
-  it("reports content that no longer matches its checksum", async () => {
+  it.each(["appended", "committed"])("cuts the file back when appending fails at step %s", async (step) => {
+    const { session, project, audio } = await makeSaved();
+    const before = await readFile(file);
+    const added = await importTo(session, "new.wav", makeWav(2), "audio");
+    const edited = withEffect(project, added.asset);
+    const onStep = (at: SaveStep) => {
+      if (at === step) throw Object.assign(new Error("full"), { code: "ENOSPC" });
+    };
+    await expect(session.save(edited, file, undefined, { onStep })).rejects.toThrow(/disk is full/);
+    expect(await readFile(file)).toEqual(before);
+    expect(await readAll(session, audio)).toEqual(wav);
+
+    await session.save(edited, file);
+    const opened = await reopen();
+    expect(opened.issues).toEqual([]);
+    expect(sha(await readAll(opened.session, added.asset))).toBe(added.asset.id);
+  });
+
+  it("opens the previous save wherever an append was cut off, and repairs the file at the next save", async () => {
+    const { session, project, audio } = await makeSaved();
+    const oldSize = (await stat(file)).size;
+    const added = await importTo(session, "new.wav", makeWav(0.1), "audio");
+    await session.save({ ...withEffect(project, added.asset), name: "New" }, file);
+    await session.close();
+    const complete = await readFile(file);
+
+    const cuts = [oldSize + 1, oldSize + 21, oldSize + 22, oldSize + 30, complete.length - 23, complete.length - 22, complete.length - 21, complete.length - 1];
+    for (let cut = oldSize + 50; cut < complete.length; cut += 997) cuts.push(cut);
+    for (const cut of cuts) {
+      // After a power loss the file may be short, or have its full length with zeros at the end.
+      const zeros = Buffer.from(complete).fill(0, cut);
+      // The last bytes of the end record are zero anyway, so then the save is complete.
+      const damaged = zeros.equals(complete) ? [complete.subarray(0, cut)] : [complete.subarray(0, cut), zeros];
+      for (const content of damaged) {
+        await writeFile(file, content);
+        const opened = await ProjectSession.open(work, file);
+        expect(opened.session.openedEarlierSave).toBe(true);
+        expect(opened.project).toEqual(project);
+        expect(opened.issues).toEqual([]);
+        await opened.session.close();
+      }
+    }
+    const opened = await reopen();
+    await opened.session.save({ ...opened.project, name: "Repaired" }, file);
+    const repaired = await reopen();
+    expect(repaired.session.openedEarlierSave).toBe(false);
+    expect(repaired.project.name).toBe("Repaired");
+    expect(await readAll(repaired.session, audio)).toEqual(wav);
+  });
+
+  it("reports content that no longer matches its checksum when rewriting", async () => {
     const { session, project, image } = await makeSaved();
     await session.close();
     const raw = await readFile(file);
@@ -185,7 +286,7 @@ describe("saving never damages the existing file (SV-2)", () => {
     raw[at + 50]! ^= 0xff;
     await writeFile(file, raw);
     const opened = await reopen();
-    const { damaged } = await opened.session.save(project, file);
+    const { damaged } = await opened.session.save(project, file, undefined, { rewrite: true });
     expect(damaged).toEqual([{ assetId: image.id, originalName: "image.png", problem: "damaged" }]);
   });
 });

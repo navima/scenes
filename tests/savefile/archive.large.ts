@@ -72,8 +72,21 @@ it("saves, opens and streams an archive over 4 GB", async () => {
     expect(Buffer.from(await response.arrayBuffer()).readUInt32LE(0)).toBe(4199);
     expect(await opened.session.readMedia(small.id, 0, wav.length)).toEqual(wav);
 
-    // Saving again copies from an archive over 4 GB.
-    const { damaged } = await opened.session.save(opened.project, file);
+    // Appending beyond 4 GB must not copy the media that is already there.
+    const before = (await stat(file)).size;
+    const saving = performance.now();
+    await opened.session.save({ ...opened.project, name: "Appended" }, file);
+    console.log(`Appended in ${(performance.now() - saving).toFixed(0)} ms`);
+    expect((await stat(file)).size - before).toBeLessThan(MB);
+    const appended = await ProjectSession.open(work, file);
+    expect(appended.project.name).toBe("Appended");
+    expect(appended.issues).toEqual([]);
+    expect((await appended.session.readMedia(huge.id, last, 4)).readUInt32LE(0)).toBe(4199);
+    expect(await appended.session.readMedia(small.id, 0, wav.length)).toEqual(wav);
+    await appended.session.close();
+
+    // Rewriting copies from an archive over 4 GB.
+    const { damaged } = await opened.session.save(opened.project, file, undefined, { rewrite: true });
     expect(damaged).toEqual([]);
     expect(await opened.session.readMedia(small.id, 0, wav.length)).toEqual(wav);
     await opened.session.close();

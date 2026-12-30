@@ -16,13 +16,27 @@ export interface ArchiveSource {
   open: () => Promise<Readable>;
 }
 
-export type SaveStep = "started" | "written" | "flushed" | "verified" | "closed" | "replaced" | "reopened";
+export type SaveStep =
+  | "started"
+  // Appending
+  | "appended"
+  | "committed"
+  // Rewriting
+  | "written"
+  | "flushed"
+  | "verified"
+  | "closed"
+  | "replaced"
+  // Both
+  | "reopened";
 
 /** Seams for tests: crashes at each step, full disks and failing writes. */
 export interface SaveHooks {
   onStep?: (step: SaveStep) => void | Promise<void>;
   freeBytes?: (folder: string) => Promise<number>;
   createOutput?: (path: string) => Writable;
+  /** Rewrites the archive even if appending is possible. */
+  rewrite?: boolean;
 }
 
 const defaultFreeBytes = async (folder: string) => {
@@ -43,6 +57,15 @@ export async function removeStaleTemporaries(target: string): Promise<void> {
   }
 }
 
+export async function checkFreeSpace(target: string, needed: number, hooks: SaveHooks): Promise<void> {
+  const free = await (hooks.freeBytes ?? defaultFreeBytes)(dirname(target));
+  if (free >= needed) return;
+  const megabytes = (n: number) => `${Math.ceil(n / 1024 / 1024).toLocaleString("en")} MB`;
+  throw new UserError(
+    `There is not enough free space to save. ${megabytes(needed)} is needed and ${megabytes(free)} is available. Your existing file has not been changed.`,
+  );
+}
+
 /**
  * Writes a complete archive next to `target`, flushes it and verifies it.
  * Returns the temporary path. Nothing is left behind on failure.
@@ -56,13 +79,7 @@ export async function writeTemporaryArchive(
 ): Promise<string> {
   const manifest = Buffer.from(JSON.stringify(project), "utf8");
   const total = sources.reduce((sum, s) => sum + s.size + 300, manifest.length + 1024);
-  const free = await (hooks.freeBytes ?? defaultFreeBytes)(dirname(target));
-  if (free < total) {
-    const megabytes = (n: number) => `${Math.ceil(n / 1024 / 1024).toLocaleString("en")} MB`;
-    throw new UserError(
-      `There is not enough free space to save. ${megabytes(total)} is needed and ${megabytes(free)} is available. Your existing file has not been changed.`,
-    );
-  }
+  await checkFreeSpace(target, total, hooks);
   await removeStaleTemporaries(target);
   const { prefix, suffix } = temporaryPattern(target);
   const temporary = join(dirname(target), `${prefix}${project.saveId}${suffix}`);
@@ -77,7 +94,7 @@ export async function writeTemporaryArchive(
       await handle.close();
     }
     await hooks.onStep?.("flushed");
-    await verify(temporary, project, sources);
+    await (await verify(temporary, project, sources)).close();
     await hooks.onStep?.("verified");
     return temporary;
   } catch (error) {
@@ -132,15 +149,36 @@ const unreadable = (source: ArchiveSource, error: unknown) =>
         `"${source.label}" could not be read, so the project was not saved (${error instanceof Error ? error.message : error}). Your existing file has not been changed.`,
       );
 
-async function verify(path: string, project: Project, sources: ArchiveSource[]): Promise<void> {
-  const archive = await Archive.open(path);
+/** Reads a source, checking its size. Errors name the media that could not be read. */
+export async function* readSource(source: ArchiveSource): AsyncGenerator<Buffer> {
+  let size = 0;
+  try {
+    for await (const chunk of await source.open()) {
+      size += (chunk as Buffer).length;
+      yield chunk as Buffer;
+    }
+    if (size !== source.size) throw new Error("its size has changed");
+  } catch (error) {
+    throw unreadable(source, error);
+  }
+}
+
+/** Returns the archive open, if it holds the project and all entries. */
+export async function verify(
+  path: string,
+  project: Project,
+  entries: Pick<ArchiveSource, "name" | "size">[],
+): Promise<Archive> {
+  const archive = await Archive.open(path, { exact: true });
   try {
     const written = parseManifest(await archive.readManifest()).project;
     const intact =
-      written.saveId === project.saveId && sources.every((s) => archive.check(s.name, s.size) === "ok");
+      written.saveId === project.saveId && entries.every((s) => archive.check(s.name, s.size) === "ok");
     if (!intact) throw new UserError("The new file could not be verified. Your existing file has not been changed.");
-  } finally {
+    return archive;
+  } catch (error) {
     await archive.close();
+    throw error;
   }
 }
 
@@ -160,7 +198,7 @@ export async function replaceFile(temporary: string, target: string): Promise<vo
   }
 }
 
-function describeWriteError(error: unknown): Error {
+export function describeWriteError(error: unknown): Error {
   if (error instanceof UserError) return error;
   const { code, message } = error as NodeJS.ErrnoException;
   const reason =

@@ -16,6 +16,7 @@ import {
   type LiveState,
   type Project,
 } from "../shared/model.ts";
+import { appendToArchive, isWorthAppending, openForAppend } from "./savefile/append.ts";
 import { Archive, mediaEntryName, thumbEntryName } from "./savefile/archive.ts";
 import { Gate, Queue } from "./savefile/gate.ts";
 import { parseManifest, UserError } from "./savefile/manifest.ts";
@@ -177,6 +178,11 @@ export class ProjectSession {
     return join(this.workFolder, "thumbs");
   }
 
+  /** Whether the savefile ended in an interrupted save, so the one before it was opened. */
+  get openedEarlierSave(): boolean {
+    return this.archive?.isEarlierSave ?? false;
+  }
+
   /** Whether "Save" can write to the current path, or a new name is needed. */
   get canSaveInPlace(): boolean {
     return this.filePath !== null && !this.savefileChanged;
@@ -284,7 +290,7 @@ export class ProjectSession {
     return this.gate.shared(async () => {
       if (this.workThumbs.has(id)) return readFile(join(this.thumbFolder, `${id}.webp`));
       const name = thumbEntryName(id);
-      if (!this.archive || this.archive.check(name) !== "ok" || this.archive.size(name) > 4 * 1024 * 1024) return null;
+      if (!this.archive || this.archive.check(name) !== "ok" || this.archive.sizeOf(name) > 4 * 1024 * 1024) return null;
       const chunks: Buffer[] = [];
       for await (const chunk of await this.archive.stream(name)) chunks.push(chunk as Buffer);
       return Buffer.concat(chunks);
@@ -340,58 +346,9 @@ export class ProjectSession {
         assets: project.assets.filter((a) => referenced.has(a.id)),
       };
       const damaged: MediaIssue[] = [];
-      const sources = await this.collectSources(snapshot, damaged);
-      const saved = new Set(sources.map((s) => s.name));
-      await this.keepForUndo(saved);
-
-      const temporary = await writeTemporaryArchive(target, snapshot, sources, onProgress, hooks);
-      const inPlace = this.filePath !== null && samePath(target, this.filePath);
-      try {
-        if (this.upgraded && inPlace) await keepBackup(target);
-        // Either ID may be on disk if the app dies during the replace.
-        await this.stateWrites.run(async () => {
-          const state = this.state ?? {
-            filePath: this.filePath,
-            saveIds: [],
-            unsaved: true,
-            modifiedAt: Date.now(),
-            live: null,
-            project: snapshot,
-          };
-          await this.writeState({ ...state, saveIds: [...this.saveIds, snapshot.saveId] });
-        });
-      } catch (error) {
-        await rm(temporary, { force: true }).catch(() => undefined);
-        throw error;
+      if (!(await this.saveByAppending(snapshot, target, onProgress, hooks))) {
+        await this.saveByRewriting(snapshot, target, damaged, onProgress, hooks);
       }
-
-      await this.gate.exclusive(async () => {
-        const previous = this.archive;
-        const previousPath = this.filePath;
-        this.archive = null;
-        await previous?.close();
-        await hooks.onStep?.("closed");
-        try {
-          await replaceFile(temporary, target);
-        } catch (error) {
-          if (previous && previousPath) this.archive = await Archive.open(previousPath);
-          throw error;
-        }
-        await hooks.onStep?.("replaced");
-        this.archive = await reopen(target);
-        this.filePath = target;
-        this.saveIds = [snapshot.saveId];
-        this.upgraded = false;
-        this.savefileChanged = false;
-        await hooks.onStep?.("reopened");
-        for (const asset of snapshot.assets) {
-          const path = this.workMedia.get(asset.id);
-          if (path && saved.has(mediaEntryName(asset.id, asset.extension))) {
-            this.workMedia.delete(asset.id);
-            await rm(path, { force: true }).catch(() => undefined);
-          }
-        }
-      });
       await this.stateWrites
         .run(() => {
           const editedSince = this.autosaves !== autosavesBefore;
@@ -407,7 +364,110 @@ export class ProjectSession {
     });
   }
 
-  private async collectSources(project: Project, damaged: MediaIssue[]): Promise<ArchiveSource[]> {
+  /** Either ID may be on disk if the app dies while the new save takes effect. */
+  private recordSaveIds(snapshot: Project): Promise<void> {
+    return this.stateWrites.run(async () => {
+      const state = this.state ?? {
+        filePath: this.filePath,
+        saveIds: [],
+        unsaved: true,
+        modifiedAt: Date.now(),
+        live: null,
+        project: snapshot,
+      };
+      await this.writeState({ ...state, saveIds: [...this.saveIds, snapshot.saveId] });
+    });
+  }
+
+  /** Adds only what changed to the current savefile. Returns false if it must be rewritten instead. */
+  private async saveByAppending(
+    snapshot: Project,
+    target: string,
+    onProgress: (fraction: number) => void,
+    hooks: SaveHooks,
+  ): Promise<boolean> {
+    const previous = this.archive;
+    if (!previous || !this.filePath || !samePath(target, this.filePath) || this.upgraded || hooks.rewrite) return false;
+    const kept: string[] = [];
+    const sources = await this.collectSources(snapshot, [], kept);
+    if (!isWorthAppending(previous, kept, sources)) return false;
+    const output = await openForAppend(previous, target);
+    if (!output) return false;
+    try {
+      const saved = new Set([...kept, ...sources.map((s) => s.name)]);
+      await this.keepForUndo(saved);
+      const beforeCommit = () => this.recordSaveIds(snapshot);
+      const next = await appendToArchive(output, target, previous, snapshot, kept, sources, beforeCommit, onProgress, hooks);
+      await this.gate.exclusive(async () => {
+        this.archive = next;
+        this.saveIds = [snapshot.saveId];
+        await previous.close().catch(() => undefined);
+        await hooks.onStep?.("reopened");
+        await this.removeSavedWork(snapshot, saved);
+      });
+      return true;
+    } finally {
+      await output.close();
+    }
+  }
+
+  /** Writes a complete new archive and replaces the savefile with it. */
+  private async saveByRewriting(
+    snapshot: Project,
+    target: string,
+    damaged: MediaIssue[],
+    onProgress: (fraction: number) => void,
+    hooks: SaveHooks,
+  ): Promise<void> {
+    const sources = await this.collectSources(snapshot, damaged);
+    const saved = new Set(sources.map((s) => s.name));
+    await this.keepForUndo(saved);
+
+    const temporary = await writeTemporaryArchive(target, snapshot, sources, onProgress, hooks);
+    const inPlace = this.filePath !== null && samePath(target, this.filePath);
+    try {
+      if (this.upgraded && inPlace) await keepBackup(target);
+      await this.recordSaveIds(snapshot);
+    } catch (error) {
+      await rm(temporary, { force: true }).catch(() => undefined);
+      throw error;
+    }
+
+    await this.gate.exclusive(async () => {
+      const previous = this.archive;
+      const previousPath = this.filePath;
+      this.archive = null;
+      await previous?.close();
+      await hooks.onStep?.("closed");
+      try {
+        await replaceFile(temporary, target);
+      } catch (error) {
+        if (previous && previousPath) this.archive = await Archive.open(previousPath);
+        throw error;
+      }
+      await hooks.onStep?.("replaced");
+      this.archive = await reopen(target);
+      this.filePath = target;
+      this.saveIds = [snapshot.saveId];
+      this.upgraded = false;
+      this.savefileChanged = false;
+      await hooks.onStep?.("reopened");
+      await this.removeSavedWork(snapshot, saved);
+    });
+  }
+
+  private async removeSavedWork(snapshot: Project, saved: Set<string>): Promise<void> {
+    for (const asset of snapshot.assets) {
+      const path = this.workMedia.get(asset.id);
+      if (path && saved.has(mediaEntryName(asset.id, asset.extension))) {
+        this.workMedia.delete(asset.id);
+        await rm(path, { force: true }).catch(() => undefined);
+      }
+    }
+  }
+
+  /** With `kept`, entries the archive can go on using are listed there instead of among the sources. */
+  private async collectSources(project: Project, damaged: MediaIssue[], kept?: string[]): Promise<ArchiveSource[]> {
     const archive = this.archive;
     const sources: ArchiveSource[] = [];
     for (const asset of project.assets) {
@@ -415,25 +475,36 @@ export class ProjectSession {
       if (this.mediaStatus(asset) !== "ok") continue;
       const name = mediaEntryName(asset.id, asset.extension);
       const path = this.workMedia.get(asset.id);
-      sources.push({
-        name,
-        size: asset.byteLength,
-        label: asset.originalName,
-        open: async () => {
-          if (path) return (await open(path, "r")).createReadStream();
-          const checked = checkCrc(archive!.crc32(name), () =>
-            damaged.push({ assetId: asset.id, originalName: asset.originalName, problem: "damaged" }),
-          );
-          const stream = await archive!.stream(name);
-          stream.once("error", (error) => checked.destroy(error));
-          return stream.pipe(checked);
-        },
-      });
+      // A copy extracted from a repacked archive replaces the compressed entry.
+      const canKeep = archive?.check(name, asset.byteLength) === "ok" && (!path || archive.isStored(name));
+      if (kept && canKeep) {
+        kept.push(name);
+      } else {
+        sources.push({
+          name,
+          size: asset.byteLength,
+          label: asset.originalName,
+          open: async () => {
+            if (path) return (await open(path, "r")).createReadStream();
+            const checked = checkCrc(archive!.crc32(name), () =>
+              damaged.push({ assetId: asset.id, originalName: asset.originalName, problem: "damaged" }),
+            );
+            const stream = await archive!.stream(name);
+            stream.once("error", (error) => checked.destroy(error));
+            return stream.pipe(checked);
+          },
+        });
+      }
       if (asset.kind !== "image") continue;
+      const thumbName = thumbEntryName(asset.id);
+      if (kept && archive?.check(thumbName) === "ok") {
+        kept.push(thumbName);
+        continue;
+      }
       const thumbnail = await this.readThumbnail(asset.id).catch(() => null);
       if (thumbnail) {
         sources.push({
-          name: thumbEntryName(asset.id),
+          name: thumbName,
           size: thumbnail.length,
           label: `Thumbnail of ${asset.originalName}`,
           open: async () => Readable.from([thumbnail]),

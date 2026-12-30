@@ -43,6 +43,9 @@ function show(opened: OpenedProject): void {
   useUi.setState({ view: "live", selectedSceneId: null });
   resetLive(opened.recovered?.live ?? null);
   if (opened.filePath) rememberFile(opened.filePath);
+  if (opened.isEarlierSave) {
+    toast("The last save of this file is incomplete, so the save before it was opened.", "error");
+  }
   if (opened.issues.length > 0) {
     void ask({
       title: `${opened.issues.length} media ${opened.issues.length === 1 ? "file is" : "files are"} missing or damaged`,

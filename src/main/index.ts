@@ -105,7 +105,7 @@ async function start(): Promise<void> {
 
   handle("newProject", async (): Promise<OpenedProject> => {
     await replaceSession(await ProjectSession.createEmpty(workRoot));
-    return { project: createProject(), filePath: null, issues: [], recovered: null };
+    return { project: createProject(), filePath: null, issues: [], isEarlierSave: false, recovered: null };
   });
 
   handle("openProject", (path: unknown) =>
@@ -122,7 +122,7 @@ async function start(): Promise<void> {
       const opened = await ProjectSession.open(workRoot, chosen);
       await replaceSession(opened.session);
       remember(chosen);
-      return { project: opened.project, filePath: chosen, issues: opened.issues, recovered: null };
+      return { project: opened.project, filePath: chosen, issues: opened.issues, isEarlierSave: opened.session.openedEarlierSave, recovered: null };
     }),
   );
 
@@ -131,7 +131,9 @@ async function start(): Promise<void> {
       const result = await ProjectSession.recover(workRoot, z.string().parse(id));
       await replaceSession(result.session);
       const { project, issues, live, savefileChanged, unsaved } = result;
-      return { project, filePath: result.session.filePath, issues, recovered: { live, savefileChanged, unsaved } };
+      const recovered = { live, savefileChanged, unsaved };
+      // The recovered project is newer than either save in the file, so there is nothing to warn about.
+      return { project, filePath: result.session.filePath, issues, isEarlierSave: false, recovered };
     }),
   );
   handle("discardRecovery", (id: unknown) => ProjectSession.discardRecovery(workRoot, z.string().parse(id)));
@@ -150,8 +152,12 @@ async function start(): Promise<void> {
         target = picked.filePath;
         if (project.name === "Untitled") project.name = basename(target, extname(target));
       }
-      const { saveId, damaged } = await saving.save(project, target, (fraction) =>
-        windows.send({ type: "saveProgress", fraction }),
+      const { saveId, damaged } = await saving.save(
+        project,
+        target,
+        (fraction) => windows.send({ type: "saveProgress", fraction }),
+        // "Save as" always leaves out deleted media, even under the same name.
+        { rewrite: saveAs === true },
       );
       remember(target);
       return { filePath: target, projectName: project.name, saveId, damaged };
