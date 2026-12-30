@@ -13,6 +13,8 @@ export interface AppSettings {
   controlBounds: Bounds | null;
   controlMaximised: boolean;
   recentFiles: string[];
+  /** Whether to look for a new version at startup (UP-1). */
+  checkForUpdates: boolean;
 }
 
 export interface Bounds {
@@ -98,6 +100,17 @@ export type StageCommand =
 
 export type StageReply = { type: "ready"; seq: number; ok: boolean };
 
+export type UpdateStatus =
+  /** Not an installed copy, for example during development. */
+  | { state: "unsupported" }
+  | { state: "idle" }
+  | { state: "checking" }
+  | { state: "current" }
+  | { state: "failed" }
+  | { state: "available"; version: string; downloadFailed: boolean }
+  | { state: "downloading"; version: string; fraction: number }
+  | { state: "ready"; version: string };
+
 export type MainEvent =
   | { type: "closeRequested" }
   | { type: "openRequested"; path: string }
@@ -106,7 +119,8 @@ export type MainEvent =
   | { type: "displayStatus"; status: DisplayStatus }
   | { type: "displayReady" }
   | { type: "displayReply"; reply: StageReply }
-  | { type: "displayScreenLost" };
+  | { type: "displayScreenLost" }
+  | { type: "updateStatus"; status: UpdateStatus };
 
 export interface ControlApi {
   startup(): Promise<{
@@ -115,6 +129,7 @@ export interface ControlApi {
     display: DisplayStatus;
     openPath: string | null;
     version: string;
+    update: UpdateStatus;
   }>;
   newProject(): Promise<OpenedProject>;
   /** Without a path the user picks a file. Resolves to null when cancelled. */
@@ -124,6 +139,11 @@ export interface ControlApi {
   saveProject(project: Project, saveAs: boolean): Promise<Result<SaveOutcome | null>>;
   autosave(project: Project, live: LiveState, unsaved: boolean): Promise<void>;
   closeApp(): Promise<void>;
+  checkForUpdates(): Promise<void>;
+  /** Resolves to true once the update is ready to install. */
+  downloadUpdate(): Promise<boolean>;
+  /** Closes the app without asking, installs the downloaded update and starts it. */
+  installUpdate(): Promise<void>;
   pickFiles(kind: "image" | "audio", multiple: boolean): Promise<string[]>;
   importFiles(paths: string[], kind: "image" | "audio"): Promise<ImportResult[]>;
   importImageBytes(bytes: Uint8Array, originalName: string): Promise<ImportResult>;

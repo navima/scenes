@@ -28,6 +28,7 @@ A Windows desktop app for game masters. It shows a picture and plays audio for t
 | Image fit | Fill the screen, cropping around a focal point; overridable per scene |
 | Visual transition | Crossfade with adjustable duration |
 | Scene organisation | Folders plus search |
+| Updates | Every successful default-branch build, from public GitHub releases; checked at startup unless turned off |
 
 ### 1.2 Confirmed assumptions
 
@@ -213,6 +214,12 @@ Single-key shortcuts are ignored while typing in a text field.
 
 **Supported formats.** Images: PNG, JPEG, WebP, AVIF. Audio: MP3, Ogg Vorbis, Opus, FLAC, WAV, M4A/AAC. SVG is excluded because it can contain active content. Images over 8192 pixels on their longest side trigger an offer to downscale on import.
 
+### 3.10 Updates
+
+- **UP-1** The installed app must look for a new version once at each start, and when the GM asks. The GM can turn the check at startup off. If that check fails, the app stays silent.
+- **UP-2** One button must download a new version, install it and restart the app. Nothing is downloaded or installed without pressing it. Work and playback continue during the download, and progress is shown.
+- **UP-3** Before restarting, the app must ask if a scene or audio is live, and offer to save unsaved changes as in SV-5. If the GM declines, the downloaded update can still be installed later.
+
 ## 4. Quality targets
 
 To be measured on a typical Windows laptop with integrated graphics and an SSD.
@@ -226,7 +233,7 @@ To be measured on a typical Windows laptop with integrated graphics and an SSD.
 | Library scale | 1,000 scenes and 5,000 tracks without noticeable UI lag |
 | Continuous playback | 8 hours without glitches or steadily growing memory |
 
-The app must work fully offline. The control window must be usable by keyboard and must not rely on colour alone.
+The app must work fully offline. Looking for and downloading updates is its only use of the network. The control window must be usable by keyboard and must not rely on colour alone.
 
 ## 5. Architecture
 
@@ -287,11 +294,12 @@ Windows load media through a custom `media://<asset-id>` protocol handled by the
 
 - Context isolation and sandboxing are on, and Node integration is off. A narrow preload API is the only route to the main process.
 - A strict content security policy blocks remote content.
+- Updates are handled in the main process only. They come over HTTPS from the GitHub repository set at build time, and are checked against the checksum published with the release. The installer is not code-signed, so anyone who can publish releases there can update every installed copy.
 - Savefiles are untrusted input. The manifest is validated against a schema, its size is limited, and ZIP entry names are never used as file paths.
 
 ### 5.7 Suggested libraries
 
-electron-vite (build), Zustand (state), Zod (validation), `yauzl` and `yazl` (ZIP reading and writing), `music-metadata` (audio tags), Vitest and Playwright (tests), electron-builder (installer). The ZIP libraries must be proven with files over 4 GB in milestone 1.
+electron-vite (build), Zustand (state), Zod (validation), `yauzl` and `yazl` (ZIP reading and writing), `music-metadata` (audio tags), Vitest and Playwright (tests), electron-builder (installer), electron-updater (updates). The ZIP libraries must be proven with files over 4 GB in milestone 1.
 
 ## 6. Savefile
 
@@ -436,10 +444,11 @@ Volumes, output device, window positions and the chosen display screen belong to
 - Going live updates the display. Rapid switching ends on the last scene.
 - Closing and reopening the display restores the image.
 - Recovery works after a forced exit.
+- An update from a local server is found, downloaded and started.
 
-**Manual checks:** two-screen use, unplugging the second screen, crossfade smoothness, and the 8-hour run.
+**Manual checks:** two-screen use, unplugging the second screen, crossfade smoothness, the 8-hour run, and updating an installed copy from a real release.
 
-**CI:** GitHub Actions runs type checking, lint, unit and savefile tests, end-to-end tests, and the Windows installer build on branch pushes and pull requests. Each successful default-branch push creates a prerelease with the Windows installer. Large-file, performance and manual checks remain separate.
+**CI:** GitHub Actions runs type checking, lint, unit and savefile tests, end-to-end tests, and the Windows installer build on branch pushes and pull requests. Each successful default-branch push creates a release with the Windows installer, which installed apps then offer as an update. Its version is the major and minor version from `package.json` followed by the CI run number. Large-file, performance and manual checks remain separate.
 
 ## 8. Milestones
 

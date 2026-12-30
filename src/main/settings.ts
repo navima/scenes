@@ -24,6 +24,7 @@ const DEFAULTS: AppSettings = {
   controlBounds: null,
   controlMaximised: false,
   recentFiles: [],
+  checkForUpdates: true,
 };
 
 /** Settings written before the music bus was renamed keep their volume. */
@@ -42,6 +43,7 @@ export const settingsSchema = z.object({
   controlBounds: bounds.nullable().catch(DEFAULTS.controlBounds),
   controlMaximised: z.boolean().catch(DEFAULTS.controlMaximised),
   recentFiles: z.array(z.string()).max(20).catch(DEFAULTS.recentFiles),
+  checkForUpdates: z.boolean().catch(DEFAULTS.checkForUpdates),
 });
 
 /** Settings that belong to this computer rather than to a project. */

@@ -17,7 +17,7 @@
     "test:large": "vitest run --config vitest.large.config.ts",
     "test:e2e": "electron-vite build && playwright test",
     "test:perf": "electron-vite build && playwright test --config playwright.perf.config.ts",
-    "dist": "electron-vite build && electron-builder --win"
+    "dist": "electron-vite build && electron-builder --win --publish never"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
@@ -30,6 +30,7 @@
     "@vitejs/plugin-react": "^6.4.0",
     "electron": "^45.8.2",
     "electron-builder": "^26.18.0",
+    "electron-updater": "^6.8.11",
     "electron-vite": "^6.0.0",
     "eslint": "^10.17.0",
     "eslint-plugin-react-hooks": "^7.1.1",

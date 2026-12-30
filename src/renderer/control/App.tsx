@@ -1,5 +1,6 @@
 import { Component, useEffect, useMemo, type ReactNode } from "react";
 import { newProject, openProject, save } from "./actions.ts";
+import { UpdateButton } from "./components/update.tsx";
 import { Dialogs, Toasts } from "./components/widgets.tsx";
 import { hasUnappliedChanges, audio, pinnedEffects, toggleBlackout, triggerEffect, updateLive, useLive } from "./state/live.ts";
 import { getProject, redo, undo, useProject } from "./state/project.ts";
@@ -129,6 +130,7 @@ function Header() {
         ))}
       </nav>
       <span className="spacer" />
+      <UpdateButton />
       {importing && (
         <span className="busy">
           Importing {importing.done + 1} of {importing.total}

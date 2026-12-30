@@ -25,7 +25,7 @@ Scenes is a Windows desktop app (Electron, TypeScript, React) that lets a tablet
 
 ## Status
 
-All six milestones are implemented. Still to be done by hand (see [7. Testing](requirements.md#7-testing)): two-screen use, unplugging a real screen, and the 8-hour run.
+All six milestones are implemented. Still to be done by hand (see [7. Testing](requirements.md#7-testing)): two-screen use, unplugging a real screen, the 8-hour run, and updating an installed copy from a real release.
 
 ## Commands
 
@@ -40,7 +40,7 @@ All six milestones are implemented. Still to be done by hand (see [7. Testing](r
 | `npm run test:large` | Savefile over 4 GB. Needs about 15 GB of free space |
 | `npm run dist` | Windows installer in `dist/` |
 
-Set `SCENES_USER_DATA` to a folder to run with separate settings and recovery data.
+Set `SCENES_USER_DATA` to a folder to run with separate settings and recovery data. Updates are off outside the installed app, unless `SCENES_UPDATE_CONFIG` is the path of an `app-update.yml` file.
 
 ## Code layout
 

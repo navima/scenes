@@ -10,6 +10,7 @@ import { handleMediaRequest } from "./media.ts";
 import { UserError } from "./savefile/manifest.ts";
 import { ProjectSession } from "./session.ts";
 import { SettingsStore, settingsSchema } from "./settings.ts";
+import { Updater } from "./updater.ts";
 import { Windows } from "./windows.ts";
 
 if (process.env.SCENES_USER_DATA) app.setPath("userData", process.env.SCENES_USER_DATA);
@@ -49,6 +50,7 @@ async function start(): Promise<void> {
   const settings = new SettingsStore(join(app.getPath("userData"), "settings.json"));
   await settings.load();
   const windows = new Windows(settings);
+  const updater = new Updater((status) => windows.send({ type: "updateStatus", status }));
   // Listing also removes leftover folders, so it must run before this session gets its own.
   const recoveries = await ProjectSession.listRecoveries(workRoot);
   let session: ProjectSession = await ProjectSession.createEmpty(workRoot);
@@ -92,12 +94,14 @@ async function start(): Promise<void> {
   let openPath = openPathFrom(process.argv);
 
   handle("startup", () => {
+    if (settings.current.checkForUpdates) void updater.check(true);
     const result = {
       settings: settings.current,
       recoveries,
       display: windows.status(),
       openPath,
       version: app.getVersion(),
+      update: updater.status,
     };
     openPath = null;
     return result;
@@ -168,11 +172,24 @@ async function start(): Promise<void> {
     session.autosave(projectSchema.parse(project), liveStateSchema.parse(live), unsaved === true),
   );
 
-  handle("closeApp", async () => {
+  const prepareToQuit = async () => {
     windows.allowClose = true;
     settings.update({ displayOpen: windows.display !== null });
     await session.close();
+  };
+  handle("closeApp", async () => {
+    await prepareToQuit();
     app.quit();
+  });
+
+  handle("checkForUpdates", () => updater.check(false));
+  handle("downloadUpdate", () => updater.download());
+  handle("installUpdate", async () => {
+    if (updater.status.state !== "ready") throw new Error("No update is ready");
+    await prepareToQuit();
+    // The installer may end this process before it has quit by itself.
+    await settings.flush();
+    updater.install();
   });
 
   const kindSchema = z.enum(["image", "audio"]);
@@ -208,7 +225,7 @@ async function start(): Promise<void> {
   );
 
   handle("updateSettings", (patch: unknown) => {
-    const parsed = settingsSchema.pick({ volumes: true, outputDeviceId: true }).partial().parse(patch);
+    const parsed = settingsSchema.pick({ volumes: true, outputDeviceId: true, checkForUpdates: true }).partial().parse(patch);
     settings.update(parsed as Partial<AppSettings>);
   });
 

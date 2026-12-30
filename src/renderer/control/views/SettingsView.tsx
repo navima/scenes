@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 import { newId, type Parameter } from "../../../shared/model.ts";
-import { setOutputDevice } from "../actions.ts";
+import type { UpdateStatus } from "../../../shared/ipc.ts";
+import { setCheckForUpdates, setOutputDevice } from "../actions.ts";
 import { SecondsField, TextField } from "../components/common.tsx";
+import { UpdateButton } from "../components/update.tsx";
 import { addParameter, deleteParameter, deleteParameterValue, moveItem, parameterUsage } from "../state/edits.ts";
 import { engine, useLive } from "../state/live.ts";
 import { edit, getProject, useProject } from "../state/project.ts";
@@ -9,7 +11,6 @@ import { api, confirm, useUi } from "../state/ui.ts";
 
 export function SettingsView() {
   const project = useProject((s) => s.project);
-  const version = useUi((s) => s.version);
   return (
     <div className="settings-view">
       <section className="editor-section">
@@ -44,7 +45,8 @@ export function SettingsView() {
       </section>
       <DisplaySettings />
       <AudioSettings />
-      <p className="hint">Scenes {version}. Display and audio settings are kept on this computer, not in the project.</p>
+      <UpdateSettings />
+      <p className="hint">Display, audio and update settings are kept on this computer, not in the project.</p>
     </div>
   );
 }
@@ -189,6 +191,51 @@ function AudioSettings() {
           ))}
         </select>
       </label>
+    </section>
+  );
+}
+
+function updateText(update: UpdateStatus): string {
+  switch (update.state) {
+    case "unsupported":
+      return "Updates are only available in the installed app.";
+    case "idle":
+      return "";
+    case "checking":
+      return "Checking for updates...";
+    case "current":
+      return "This is the latest version.";
+    case "failed":
+      return "Could not check for updates. Check your internet connection and try again.";
+    case "available":
+      return `Version ${update.version} is available.${update.downloadFailed ? " The last download failed." : ""}`;
+    case "downloading":
+      return `Downloading version ${update.version}. You can keep working.`;
+    case "ready":
+      return `Version ${update.version} is ready to install.`;
+  }
+}
+
+function UpdateSettings() {
+  const version = useUi((s) => s.version);
+  const update = useUi((s) => s.update);
+  const automatic = useUi((s) => s.checkForUpdates);
+  const canCheck = ["idle", "current", "failed", "available"].includes(update.state);
+  return (
+    <section className="editor-section" aria-label="Updates">
+      <h2>Updates</h2>
+      <p>This is Scenes {version}.</p>
+      <p role="status">{updateText(update)}</p>
+      <div className="button-row">
+        <UpdateButton />
+        <button type="button" disabled={!canCheck} onClick={() => void api.checkForUpdates()}>
+          Check for updates
+        </button>
+        <label>
+          <input type="checkbox" checked={automatic} onChange={(e) => void setCheckForUpdates(e.target.checked)} /> Check when
+          Scenes starts
+        </label>
+      </div>
     </section>
   );
 }

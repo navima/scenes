@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import type { AppSettings, Bus, ControlApi } from "../../../shared/ipc.ts";
+import type { AppSettings, Bus, ControlApi, UpdateStatus } from "../../../shared/ipc.ts";
 import { newId, type Id } from "../../../shared/model.ts";
 
 declare global {
@@ -34,6 +34,8 @@ interface UiState {
   volumes: AppSettings["volumes"];
   outputDeviceId: string;
   version: string;
+  update: UpdateStatus;
+  checkForUpdates: boolean;
 }
 
 const bus = { level: 0.8, muted: false };
@@ -51,6 +53,8 @@ export const useUi = create<UiState>(() => ({
   volumes: { master: bus, audio: bus, effects: bus },
   outputDeviceId: "",
   version: "",
+  update: { state: "unsupported" },
+  checkForUpdates: true,
 }));
 
 export function toast(text: string, kind: "info" | "error" = "info"): void {

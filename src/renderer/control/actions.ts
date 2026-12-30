@@ -139,16 +139,43 @@ export async function openProject(path?: string): Promise<void> {
 
 let closing = false;
 
-async function closeApp(): Promise<void> {
+async function leaveApp(action: string, leave: () => Promise<void>): Promise<void> {
   if (closing) return;
   closing = true;
   try {
-    if (!(await settleUnsaved("close"))) return;
+    if (!(await settleUnsaved(action))) return;
     clearTimeout(autosaveTimer);
-    await api.closeApp();
+    await leave();
   } finally {
     closing = false;
   }
+}
+
+/** Downloads the update if needed, then restarts into it (UP-2). */
+export async function updateApp(): Promise<void> {
+  if (!(await api.downloadUpdate())) {
+    toast("The update could not be downloaded. Check your internet connection and try again.", "error");
+    return;
+  }
+  // The download may have taken minutes, so a game could be running by now (UP-3).
+  const { applied, audio, effectsPlaying } = useLive.getState();
+  if (applied || audio.track || effectsPlaying > 0) {
+    const answer = await ask({
+      title: "Restart now to update?",
+      message: "A scene or audio is live. The display closes and all sound stops while Scenes restarts.",
+      buttons: [
+        { id: "cancel", label: "Later" },
+        { id: "restart", label: "Restart now", kind: "primary" },
+      ],
+    });
+    if (answer !== "restart") return;
+  }
+  await leaveApp("update", api.installUpdate);
+}
+
+export async function setCheckForUpdates(checkForUpdates: boolean): Promise<void> {
+  useUi.setState({ checkForUpdates });
+  await api.updateSettings({ checkForUpdates });
 }
 
 async function offerRecovery(recoveries: RecoveryInfo[]): Promise<boolean> {
@@ -204,7 +231,7 @@ export async function startApp(): Promise<void> {
   api.onEvent((event) => {
     switch (event.type) {
       case "closeRequested":
-        return void closeApp();
+        return void leaveApp("close", api.closeApp);
       case "openRequested":
         return void openProject(event.path);
       case "saveProgress":
@@ -219,14 +246,18 @@ export async function startApp(): Promise<void> {
         return onDisplayReply(event.reply);
       case "displayScreenLost":
         return toast("The players' screen was disconnected. The display is now a window on this screen.", "error");
+      case "updateStatus":
+        return useUi.setState({ update: event.status });
     }
   });
-  const { settings, recoveries, display, openPath, version } = await api.startup();
+  const { settings, recoveries, display, openPath, version, update } = await api.startup();
   useUi.setState({
     volumes: settings.volumes,
     outputDeviceId: settings.outputDeviceId,
     recentFiles: settings.recentFiles,
     version,
+    update,
+    checkForUpdates: settings.checkForUpdates,
   });
   useLive.setState({ display });
   engine.setVolumes(settings.volumes);

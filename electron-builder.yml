@@ -10,12 +10,18 @@ files:
 win:
   target: nsis
 nsis:
+  # GitHub changes spaces in file names, which would break the link in latest.yml.
+  artifactName: Scenes-Setup-${version}.${ext}
   oneClick: false
   allowToChangeInstallationDirectory: true
 fileAssociations:
   - ext: scenes
     name: Scenes project
-publish: null
+# Ends up in the app as the place to look for updates. CI does the publishing itself.
+publish:
+  provider: github
+  owner: navima
+  repo: scenes
 electronFuses:
   runAsNode: false
   enableNodeOptionsEnvironmentVariable: false
