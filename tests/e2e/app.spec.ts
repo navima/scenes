@@ -133,7 +133,7 @@ test("warns while no track fits, and resumes when a tag edit makes one fit", asy
   await input.fill(" COMBAT ");
   await input.press("Enter");
   await expect(control.getByText("no track fits this scene")).toBeHidden();
-  await expect(control.getByRole("button", { name: "Play Ambush now" })).toHaveText("Playing");
+  await expect(control.getByRole("button", { name: "Play Ambush now" })).toHaveAttribute("aria-current", "true");
 });
 
 test("builds, saves and reopens a project through the interface", async ({ folder }) => {

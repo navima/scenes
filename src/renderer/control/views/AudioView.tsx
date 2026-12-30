@@ -166,9 +166,14 @@ function TrackRow({ track, selected, unused, onToggle }: TrackRowProps) {
         disabled={!!issue || stopped}
         title={stopped ? "All audio is stopped" : "Play now, for the players"}
         aria-label={`Play ${track.title} now`}
+        aria-current={playing}
+        className="play-button"
         onClick={() => audio.playTrack(track)}
       >
-        {playing ? "Playing" : "Play"}
+        <svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true">
+          {/* Bars while this track plays, a triangle otherwise. */}
+          <path d={playing ? "M2 7h3v7H2zM6.5 2h3v12h-3zM11 5h3v9h-3z" : "M4 2l10 6-10 6z"} />
+        </svg>
       </button>
       <span className="cell">
         <TextField hideLabel label="Title" className="flat" value={track.title} onCommit={(title) => editTrack(track.id, (t) => void (t.title = title))} />
