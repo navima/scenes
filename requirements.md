@@ -100,6 +100,7 @@ Example with `Time = night` and `Weather = rain`, where Time is listed first:
 - **MU-6** The library must be searchable by title and artist, filterable by tag, and able to show untagged tracks.
 - **MU-7** Each track must have a volume adjustment to even out loud and quiet files.
 - **MU-10** A **Normalize** button should set the volume adjustment of the selected tracks, or of all tracks if none are selected, so that each plays at -18 LUFS (ITU-R BS.1770). A boost must not push a track's loudest sample past full scale, and the result stays within the range of the volume control. Silent tracks are left unchanged. It is one undo step, can be cancelled, and must not load a whole track into memory.
+- **MU-11** The library must show a warning on each unused track: one that fits no scene's audio filter for any combination of parameter values. Playing a track by hand does not make it used.
 
 **Scene filter.** A track fits when it has every tag in *all of*, at least one tag in *any of*, and no tag in *none of*. An empty list adds no restriction.
 

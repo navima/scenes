@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import type { Id, Tag, Track } from "../../../shared/model.ts";
+import { findUnusedTracks, possibleFilters } from "../../../shared/resolve.ts";
 import { FileButton, formatTime, GainSlider, sortTags, TagInput, TagPicker, TextField, useFileDrop } from "../components/common.tsx";
 import { VirtualList } from "../components/widgets.tsx";
 import { importTracks } from "../media.ts";
@@ -20,6 +21,10 @@ const editTrack = (id: Id, recipe: (track: Track) => void, key?: string) =>
 export function AudioView() {
   const tracks = useProject((s) => s.project.tracks);
   const tags = useProject((s) => s.project.tags);
+  const scenes = useProject((s) => s.project.scenes);
+  const parameters = useProject((s) => s.project.parameters);
+  const filters = useMemo(() => possibleFilters(scenes, parameters), [scenes, parameters]);
+  const unused = useMemo(() => findUnusedTracks(tracks, filters), [tracks, filters]);
   const [search, setSearch] = useState("");
   const [tagFilter, setTagFilter] = useState("all");
   const [selection, setSelection] = useState<ReadonlySet<Id>>(new Set());
@@ -102,7 +107,7 @@ export function AudioView() {
           <VirtualList
             items={visible}
             rowHeight={ROW_HEIGHT}
-            render={(t) => <TrackRow key={t.id} track={t} selected={selected.has(t.id)} onToggle={toggle} />}
+            render={(t) => <TrackRow key={t.id} track={t} selected={selected.has(t.id)} unused={unused.has(t.id)} onToggle={toggle} />}
           />
         )}
       </section>
@@ -140,10 +145,11 @@ function NormaliseButton({ tracks, selected }: { tracks: Track[]; selected: Read
 interface TrackRowProps {
   track: Track;
   selected: boolean;
+  unused: boolean;
   onToggle: (id: Id, range: boolean) => void;
 }
 
-function TrackRow({ track, selected, onToggle }: TrackRowProps) {
+function TrackRow({ track, selected, unused, onToggle }: TrackRowProps) {
   const issue = useProject((s) => s.issues[track.assetId]);
   const playing = useLive((s) => s.audio.track?.id === track.id);
   const stopped = useLive((s) => s.audioStopped);
@@ -167,6 +173,11 @@ function TrackRow({ track, selected, onToggle }: TrackRowProps) {
       <span className="cell">
         <TextField hideLabel label="Title" className="flat" value={track.title} onCommit={(title) => editTrack(track.id, (t) => void (t.title = title))} />
         {issue && <span className="warning">{issue.problem}</span>}
+        {!issue && unused && (
+          <span className="warning" title="No scene's audio filter can pick this track, whatever the parameter values">
+            Unused
+          </span>
+        )}
       </span>
       <TextField
         hideLabel

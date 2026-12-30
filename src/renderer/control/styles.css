@@ -167,6 +167,7 @@ progress { accent-color: var(--accent); height: 8px; }
 .track-row .tag-picker { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; scroll-padding-right: 95px; }
 .track-row .tag-input { flex: none; position: sticky; right: 0; }
 .track-row .cell { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.track-row .cell .warning { white-space: nowrap; }
 input.flat { width: 100%; border-color: transparent; background: none; text-overflow: ellipsis; }
 input.flat:hover { border-color: var(--line); }
 input.flat:focus { background: #121419; }

@@ -6,8 +6,10 @@ import {
   chooseVariant,
   effectiveFilter,
   findContradictions,
+  findUnusedTracks,
   isBroken,
   normaliseValues,
+  possibleFilters,
   resolveScene,
   trackFits,
 } from "../../src/shared/resolve.ts";
@@ -94,6 +96,37 @@ describe("audio filter (3.3)", () => {
     expect(findContradictions(audio(filter([], ["a", "b"], ["a"])), parameters)).toEqual([]);
     const m = audio(filter([], ["a", "b"]), [{ time: ["night"] }, filter([], [], ["a"])], [{ weather: ["rain"] }, filter([], [], ["b"])]);
     expect(findContradictions(m, parameters)).toEqual([{ values: { time: "night", weather: "rain" }, tagIds: ["a", "b"] }]);
+  });
+});
+
+describe("unused tracks (MU-11)", () => {
+  const tracks = [
+    { id: "untagged", tagIds: [] },
+    { id: "calm", tagIds: ["calm"] },
+    { id: "calm+eerie", tagIds: ["calm", "eerie"] },
+  ];
+  const unused = (scenes: SceneAudio[], given = parameters) =>
+    [...findUnusedTracks(tracks, possibleFilters(scenes.map((a) => ({ audio: a })), given))];
+
+  it("flags tracks that fit no scene", () => {
+    expect(unused([])).toEqual(["untagged", "calm", "calm+eerie"]);
+    expect(unused([{ mode: "none" }])).toEqual(["untagged", "calm", "calm+eerie"]);
+    expect(unused([audio(filter())])).toEqual([]);
+    expect(unused([audio(filter(["calm"]))])).toEqual(["untagged"]);
+    expect(unused([audio(filter(["eerie"])), audio(filter([], [], ["calm"]))])).toEqual(["calm"]);
+  });
+
+  it("considers rules for every parameter value", () => {
+    expect(unused([audio(filter([], ["eerie"]), [{ time: ["night"] }, filter([], ["calm"])])])).toEqual(["untagged"]);
+    const always = audio(filter(), [{ time: ["day", "dusk", "night"] }, filter(["eerie"])]);
+    expect(unused([always])).toEqual(["untagged", "calm"]);
+    expect(unused([audio(filter(["eerie"]), [{ time: ["gone"] }, filter([], ["calm"])])])).toEqual(["untagged", "calm"]);
+  });
+
+  it("does not flag tracks that may fit when there are too many combinations", () => {
+    const many = Array.from({ length: 13 }, (_, i) => parameter(`p${i}`, "a", "b"));
+    const rules = many.map((p): [Conditions, TagFilter] => [{ [p.id]: ["b"] }, filter([], ["calm"])]);
+    expect(unused([audio(filter([], ["eerie"], ["never"]), ...rules)], many)).not.toContain("calm");
   });
 });
 

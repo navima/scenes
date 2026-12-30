@@ -134,6 +134,42 @@ export function findContradictions(
   });
 }
 
+/**
+ * Every distinct filter the scenes can produce, over all parameter values. A scene with too many
+ * combinations to list gives a looser filter instead, so that no usable track is called unused.
+ */
+export function possibleFilters(scenes: Pick<Scene, "audio">[], parameters: Parameter[]): TagFilter[] {
+  const filters = new Map<string, TagFilter>();
+  const add = (filter: TagFilter) => filters.set(JSON.stringify([filter.allOf, filter.anyOf, filter.noneOf]), filter);
+  for (const { audio } of scenes) {
+    if (audio.mode === "none") continue;
+    const used = parameters.filter((p) => audio.rules.some((rule) => Object.hasOwn(rule.when, p.id)));
+    if (used.reduce((count, p) => count * p.values.length, 1) > MAX_COMBINATIONS) {
+      // Rules can only add to these two lists, but a rule's "any of" can let more tracks in.
+      add({ ...audio.filter, anyOf: [] });
+      continue;
+    }
+    let combinations: ActiveValues[] = [{}];
+    for (const parameter of used) {
+      combinations = combinations.flatMap((c) => parameter.values.map((v) => ({ ...c, [parameter.id]: v.id })));
+    }
+    for (const values of combinations) add(effectiveFilter(audio, values)!);
+  }
+  return [...filters.values()];
+}
+
+/** Tracks that fit none of the filters, so shuffle can never pick them (MU-11). */
+export function findUnusedTracks(tracks: Pick<Track, "id" | "tagIds">[], filters: TagFilter[]): Set<Id> {
+  const usedByTags = new Map<string, boolean>();
+  const isUsed = (track: Pick<Track, "tagIds">) => {
+    const key = JSON.stringify(track.tagIds);
+    let used = usedByTags.get(key);
+    if (used === undefined) usedByTags.set(key, (used = filters.some((f) => trackFits(track, f))));
+    return used;
+  };
+  return new Set(tracks.filter((t) => !isUsed(t)).map((t) => t.id));
+}
+
 export interface ResolvedScene {
   image: { ref: ImageRef; fit: Fit } | null;
   filter: TagFilter | null;
