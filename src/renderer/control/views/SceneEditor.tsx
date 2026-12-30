@@ -3,7 +3,6 @@ import {
   emptyFilter,
   newId,
   type ActiveValues,
-  type AmbienceRef,
   type Fit,
   type Id,
   type ImageRef,
@@ -18,16 +17,16 @@ import {
   normaliseValues,
   trackFits,
 } from "../../../shared/resolve.ts";
-import { FileButton, GainSlider, SecondsField, TagPicker, TextField, useFileDrop } from "../components/common.tsx";
+import { FileButton, SecondsField, TagPicker, TextField, useFileDrop } from "../components/common.tsx";
 import { ConditionEditor, FocalPicker } from "../components/widgets.tsx";
-import { importImage, importLoop } from "../media.ts";
+import { importImage } from "../media.ts";
 import { deleteScene, duplicateScene, moveItem, moveSceneBy, moveSceneToFolder } from "../state/edits.ts";
 import { useLive } from "../state/live.ts";
 import { addAsset, edit, useProject } from "../state/project.ts";
 import { FolderSelect } from "./ScenesView.tsx";
 
 type EditScene = (recipe: (scene: Scene, project: Project) => void, key?: string) => void;
-type FilterMusic = Extract<Scene["music"], { mode: "filter" }>;
+type FilterAudio = Extract<Scene["audio"], { mode: "filter" }>;
 
 export function SceneEditor({ scene, onSelect }: { scene: Scene; onSelect: (id: Id | null) => void }) {
   const project = useProject((s) => s.project);
@@ -98,8 +97,7 @@ export function SceneEditor({ scene, onSelect }: { scene: Scene; onSelect: (id: 
       )}
 
       <ImageSection scene={scene} values={values} change={change} />
-      <AmbienceSection scene={scene} values={values} change={change} />
-      <MusicSection scene={scene} values={values} change={change} />
+      <AudioSection scene={scene} values={values} change={change} />
       <PinnedSection scene={scene} change={change} />
 
       <section className="editor-section">
@@ -264,94 +262,6 @@ function ImageEditor({ image, onFocal }: { image: ImageRef; onFocal: (focal: Ima
   );
 }
 
-function AmbienceSection({ scene, values, change }: SectionProps) {
-  const parameters = useProject((s) => s.project.parameters);
-  const { default: base, variants } = scene.ambience;
-  const chosen = chooseVariant(variants, parameters, values);
-  const pick = async (path: string | undefined, apply: (s: Scene, ref: AmbienceRef) => void) => {
-    const asset = path && (await importLoop(path));
-    if (!asset) return;
-    change((s, p) => {
-      addAsset(p, asset);
-      apply(s, { assetId: asset.id, gainDb: 0 });
-    });
-  };
-  const setDefault = (s: Scene, ref: AmbienceRef) => void (s.ambience.default = ref);
-  const drop = useFileDrop(([path]) => void pick(path, setDefault));
-  return (
-    <section className="editor-section">
-      <h2>Ambience</h2>
-      <div className={drop.over ? "variants drop-over" : "variants"} {...drop.props}>
-        <VariantCard
-          title="Default ambience"
-          chosen={!chosen && base !== null}
-          onRemove={base ? () => change((s) => void (s.ambience.default = null)) : undefined}
-        >
-          {base ? (
-            <LoopEditor loop={base} onGain={(gain) => change((s) => void (s.ambience.default!.gainDb = gain), "loop-gain")} />
-          ) : (
-            <p className="hint">Silence.</p>
-          )}
-          <FileButton kind="audio" onPaths={([path]) => void pick(path, setDefault)}>
-            {base ? "Replace loop" : "Choose loop"}
-          </FileButton>
-        </VariantCard>
-        {variants.map((v, i) => (
-          <VariantCard
-            key={v.id}
-            title={`Ambience variant ${i + 1}`}
-            chosen={chosen?.id === v.id}
-            onMove={(delta) => change((s) => moveItem(s.ambience.variants, i, delta))}
-            onRemove={() => change((s) => void s.ambience.variants.splice(i, 1))}
-          >
-            {v.content ? (
-              <LoopEditor
-                loop={v.content}
-                onGain={(gain) => change((s) => void (s.ambience.variants[i]!.content!.gainDb = gain), `loop-gain${v.id}`)}
-              />
-            ) : (
-              <p className="hint">Silence.</p>
-            )}
-            <div className="button-row">
-              <FileButton kind="audio" onPaths={([path]) => void pick(path, (s, ref) => void (s.ambience.variants[i]!.content = ref))}>
-                {v.content ? "Replace loop" : "Choose loop"}
-              </FileButton>
-              {v.content && (
-                <button type="button" onClick={() => change((s) => void (s.ambience.variants[i]!.content = null))}>
-                  Set to silence
-                </button>
-              )}
-            </div>
-            <ConditionEditor
-              when={v.when}
-              parameters={parameters}
-              onChange={(when) => change((s) => void (s.ambience.variants[i]!.when = when))}
-            />
-          </VariantCard>
-        ))}
-      </div>
-      <button
-        type="button"
-        onClick={() => change((s) => void s.ambience.variants.push({ id: newId(), when: {}, content: null }))}
-      >
-        Add ambience variant
-      </button>
-    </section>
-  );
-}
-
-function LoopEditor({ loop, onGain }: { loop: AmbienceRef; onGain: (gainDb: number) => void }) {
-  const name = useProject((s) => s.project.assets.find((a) => a.id === loop.assetId)?.originalName);
-  const issue = useProject((s) => s.issues[loop.assetId]);
-  return (
-    <>
-      <p className="file-name">{name ?? "Unknown file"}</p>
-      {issue && <p className="warning">This file is {issue.problem}. Import it again to repair it.</p>}
-      <GainSlider label="Loop volume" value={loop.gainDb} onChange={onGain} />
-    </>
-  );
-}
-
 const LISTS: [keyof TagFilter, string][] = [
   ["allOf", "All of"],
   ["anyOf", "Any of"],
@@ -364,40 +274,40 @@ function FilterEditor({ filter, onChange }: { filter: TagFilter; onChange: (list
   ));
 }
 
-function MusicSection({ scene, values, change }: SectionProps) {
+function AudioSection({ scene, values, change }: SectionProps) {
   const project = useProject((s) => s.project);
-  const { music } = scene;
-  const editFilter = (recipe: (draft: FilterMusic) => void) =>
+  const { audio } = scene;
+  const editFilter = (recipe: (draft: FilterAudio) => void) =>
     change((s) => {
-      if (s.music.mode === "filter") recipe(s.music);
+      if (s.audio.mode === "filter") recipe(s.audio);
     });
   return (
     <section className="editor-section">
-      <h2>Music</h2>
-      <div className="radio-row" role="radiogroup" aria-label="Music mode">
+      <h2>Audio</h2>
+      <div className="radio-row" role="radiogroup" aria-label="Audio mode">
         <label>
-          <input type="radio" checked={music.mode === "none"} onChange={() => change((s) => void (s.music = { mode: "none" }))} />
-          No music
+          <input type="radio" checked={audio.mode === "none"} onChange={() => change((s) => void (s.audio = { mode: "none" }))} />
+          No audio
         </label>
         <label>
           <input
             type="radio"
-            checked={music.mode === "filter"}
-            onChange={() => change((s) => void (s.music = { mode: "filter", filter: emptyFilter(), rules: [] }))}
+            checked={audio.mode === "filter"}
+            onChange={() => change((s) => void (s.audio = { mode: "filter", filter: emptyFilter(), rules: [] }))}
           />
           Choose tracks by tag
         </label>
       </div>
-      {music.mode === "filter" && (
+      {audio.mode === "filter" && (
         <>
-          <FilterEditor filter={music.filter} onChange={(list, ids) => editFilter((m) => void (m.filter[list] = ids))} />
+          <FilterEditor filter={audio.filter} onChange={(list, ids) => editFilter((m) => void (m.filter[list] = ids))} />
           <p className="hint">Empty lists add no restriction. With no tags at all, every track fits.</p>
           <h3>Parameter rules</h3>
           <div className="variants">
-            {music.rules.map((rule, i) => (
+            {audio.rules.map((rule, i) => (
               <VariantCard
                 key={rule.id}
-                title={`Music rule ${i + 1}`}
+                title={`Audio rule ${i + 1}`}
                 chosen={false}
                 onRemove={() => editFilter((m) => void m.rules.splice(i, 1))}
               >
@@ -413,21 +323,21 @@ function MusicSection({ scene, values, change }: SectionProps) {
             ))}
           </div>
           <button type="button" onClick={() => editFilter((m) => void m.rules.push({ id: newId(), when: {}, add: emptyFilter() }))}>
-            Add music rule
+            Add audio rule
           </button>
-          <FittingTracks project={project} music={music} values={values} />
+          <FittingTracks project={project} audio={audio} values={values} />
         </>
       )}
     </section>
   );
 }
 
-function FittingTracks({ project, music, values }: { project: Project; music: FilterMusic; values: ActiveValues }) {
+function FittingTracks({ project, audio, values }: { project: Project; audio: FilterAudio; values: ActiveValues }) {
   const fitting = useMemo(() => {
-    const filter = effectiveFilter(music, values)!;
+    const filter = effectiveFilter(audio, values)!;
     return project.tracks.filter((t) => trackFits(t, filter));
-  }, [project.tracks, music, values]);
-  const contradictions = useMemo(() => findContradictions(music, project.parameters), [music, project.parameters]);
+  }, [project.tracks, audio, values]);
+  const contradictions = useMemo(() => findContradictions(audio, project.parameters), [audio, project.parameters]);
   const tagName = (id: Id) => project.tags.find((t) => t.id === id)?.name ?? "deleted tag";
   const describe = (active: ActiveValues) =>
     Object.entries(active)

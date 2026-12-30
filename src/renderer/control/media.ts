@@ -123,11 +123,6 @@ export async function importImage(path: string): Promise<Asset | null> {
   return asset;
 }
 
-export async function importLoop(path: string): Promise<Asset | null> {
-  const [file] = await importFiles([path], "audio");
-  return file?.asset ?? null;
-}
-
 export async function importTracks(paths: string[]): Promise<Id[]> {
   const files = await importFiles(paths, "audio");
   if (files.length === 0) return [];

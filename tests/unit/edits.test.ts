@@ -62,8 +62,10 @@ describe("deleting parameters (PA-6)", () => {
     addScene(p, null, "Inn");
     const scene = p.scenes[0]!;
     const night = time.values[1]!.id;
-    scene.ambience.variants = [{ id: "v", when: { [time.id]: [night], [weather.id]: [weather.values[1]!.id] }, content: null }];
-    scene.music = {
+    scene.image.variants = [
+      { id: "v", when: { [time.id]: [night], [weather.id]: [weather.values[1]!.id] }, content: { assetId: "a", focal: { x: 0.5, y: 0.5 } } },
+    ];
+    scene.audio = {
       mode: "filter",
       filter: { allOf: [], anyOf: [], noneOf: [] },
       rules: [{ id: "r", when: { [time.id]: [time.values[0]!.id, night] }, add: { allOf: [], anyOf: [], noneOf: [] } }],
@@ -72,12 +74,12 @@ describe("deleting parameters (PA-6)", () => {
   const [time, weather] = base.parameters as [Project["parameters"][number], Project["parameters"][number]];
   const [day, night] = time.values.map((v) => v.id) as [string, string];
   const rain = weather.values[1]!.id;
-  const variantOf = (p: Project) => p.scenes[0]!.ambience.variants[0]!.when;
+  const variantOf = (p: Project) => p.scenes[0]!.image.variants[0]!.when;
 
   it("lists the variants and rules that use a value", () => {
-    expect(parameterUsage(base, time.id, night)).toEqual(["Inn: ambience variant 1", "Inn: music rule 1"]);
-    expect(parameterUsage(base, time.id, day)).toEqual(["Inn: music rule 1"]);
-    expect(parameterUsage(base, weather.id)).toEqual(["Inn: ambience variant 1"]);
+    expect(parameterUsage(base, time.id, night)).toEqual(["Inn: image variant 1", "Inn: audio rule 1"]);
+    expect(parameterUsage(base, time.id, day)).toEqual(["Inn: audio rule 1"]);
+    expect(parameterUsage(base, weather.id)).toEqual(["Inn: image variant 1"]);
   });
 
   it("leaves conditions without values inactive, never unconditional", () => {
@@ -103,10 +105,10 @@ describe("tags (MU-3, MU-4, MU-5)", () => {
     const track = { assetId: "x", title: "t", durationMs: 0, gainDb: 0 };
     p.tracks = [{ ...track, id: "1", tagIds: [calm, quiet] }, { ...track, id: "2", tagIds: [quiet] }];
     addScene(p, null, "Inn");
-    p.scenes[0]!.music = { mode: "filter", filter: { allOf: [quiet], anyOf: [calm, quiet], noneOf: [] }, rules: [] };
+    p.scenes[0]!.audio = { mode: "filter", filter: { allOf: [quiet], anyOf: [calm, quiet], noneOf: [] }, rules: [] };
   });
   const [calm, quiet] = base.tags.map((t) => t.id) as [string, string];
-  const filterOf = (p: Project) => (p.scenes[0]!.music as Extract<Scene["music"], { mode: "filter" }>).filter;
+  const filterOf = (p: Project) => (p.scenes[0]!.audio as Extract<Scene["audio"], { mode: "filter" }>).filter;
 
   it("treats names as trimmed and case-insensitive", () => {
     const same = run(base, (p) => expect(ensureTag(p, "  CALM ")).toBe(calm));
@@ -115,7 +117,7 @@ describe("tags (MU-3, MU-4, MU-5)", () => {
   });
 
   it("reports use, merges and deletes everywhere without duplicates", () => {
-    expect(tagUsage(base, quiet)).toEqual({ tracks: 2, filters: ["Inn: music filter"] });
+    expect(tagUsage(base, quiet)).toEqual({ tracks: 2, filters: ["Inn: audio filter"] });
     const merged = run(base, (p) => replaceTag(p, quiet, calm));
     expect(merged.tracks.map((t) => t.tagIds)).toEqual([[calm], [calm]]);
     expect(filterOf(merged)).toEqual({ allOf: [calm], anyOf: [calm], noneOf: [] });

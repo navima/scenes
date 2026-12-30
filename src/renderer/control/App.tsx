@@ -1,19 +1,19 @@
 import { Component, useEffect, useMemo, type ReactNode } from "react";
 import { newProject, openProject, save } from "./actions.ts";
 import { Dialogs, Toasts } from "./components/widgets.tsx";
-import { hasUnappliedChanges, music, pinnedEffects, toggleBlackout, triggerEffect, updateLive, useLive } from "./state/live.ts";
+import { hasUnappliedChanges, audio, pinnedEffects, toggleBlackout, triggerEffect, updateLive, useLive } from "./state/live.ts";
 import { getProject, redo, undo, useProject } from "./state/project.ts";
 import { api, useUi, type View } from "./state/ui.ts";
 import { EffectsView } from "./views/EffectsView.tsx";
 import { LiveView, NoMatchWarning } from "./views/LiveView.tsx";
-import { MusicView } from "./views/MusicView.tsx";
+import { AudioView } from "./views/AudioView.tsx";
 import { ScenesView } from "./views/ScenesView.tsx";
 import { SettingsView } from "./views/SettingsView.tsx";
 
 const VIEWS: Record<View, { label: string; component: () => ReactNode }> = {
   live: { label: "Live", component: LiveView },
   scenes: { label: "Scenes", component: ScenesView },
-  music: { label: "Music", component: MusicView },
+  audio: { label: "Audio", component: AudioView },
   effects: { label: "Effects", component: EffectsView },
   settings: { label: "Settings", component: SettingsView },
 };
@@ -64,15 +64,15 @@ function withoutCtrl(e: KeyboardEvent, target: HTMLElement, typing: boolean): bo
     if (!e.repeat) void api.toggleDisplayFullscreen();
     return true;
   }
-  // Form controls keep their own keys. Buttons are pressed with Enter, because Space controls the music.
+  // Form controls keep their own keys. Buttons are pressed with Enter, because Space controls the audio.
   if (typing || e.metaKey || target.matches("input, select, summary")) return false;
   if (e.repeat) return e.key === " ";
   switch (e.key.toLowerCase()) {
     case " ":
-      if (!useLive.getState().audioStopped) music.togglePause();
+      if (!useLive.getState().audioStopped) audio.togglePause();
       return true;
     case "n":
-      music.skip();
+      audio.skip();
       return true;
     case "b":
       toggleBlackout();
@@ -191,7 +191,7 @@ function Notices() {
   const view = useUi((s) => s.view);
   const applied = useLive((s) => s.applied);
   const active = useLive((s) => s.active);
-  const noMatch = useLive((s) => s.music.noMatch);
+  const noMatch = useLive((s) => s.audio.noMatch);
   // `issues` matters too, because unusable media changes what a scene resolves to.
   const unapplied = useMemo(() => hasUnappliedChanges(project, { applied, active }), [project, applied, active, issues]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!unapplied && !(noMatch && view !== "live")) return null;

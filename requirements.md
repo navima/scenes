@@ -1,6 +1,6 @@
 # Scenes: Requirements and Design
 
-A Windows desktop app for game masters. It shows a picture and plays music for the current scene, and moves smoothly from one scene to the next. The GM works in a **control window**; the players see a **display window**, usually fullscreen on a second screen or TV.
+A Windows desktop app for game masters. It shows a picture and plays audio for the current scene, and moves smoothly from one scene to the next. The GM works in a **control window**; the players see a **display window**, usually fullscreen on a second screen or TV.
 
 "Must" marks version 1 requirements. "Should" marks things that may slip past version 1.
 
@@ -18,13 +18,13 @@ A Windows desktop app for game masters. It shows a picture and plays music for t
 | Saving | Explicit save, with automatic crash recovery |
 | Global parameters | User-defined, each with a list of named values |
 | Variant selection | Most specific match, otherwise the scene's default |
-| Parameters and audio | Can change ambience and can adjust the music filter |
+| Parameters and audio | Can adjust the audio filter |
 | Scene switching | One click goes live immediately |
-| Music on a scene change | Keep the current track if it fits the new scene, otherwise crossfade |
-| Music filter | Three tag lists: all of, any of, none of |
-| No matching music | Fade out and warn in the control window |
+| Audio on a scene change | Keep the current track if it fits the new scene, otherwise crossfade |
+| Audio filter | Three tag lists: all of, any of, none of |
+| No matching audio | Fade out and warn in the control window |
 | Shuffle history | Shared by all scenes, not kept between sessions |
-| Audio layers | Music, looping ambience, one-shot sound effects |
+| Audio layers | Audio tracks, one-shot sound effects |
 | Image fit | Fill the screen, cropping around a focal point; overridable per scene |
 | Visual transition | Crossfade with adjustable duration |
 | Scene organisation | Folders plus search |
@@ -35,7 +35,7 @@ The project owner confirmed these before implementation started.
 
 1. Editing the live scene does not change the display until the GM presses **Update live** (section 3.6).
 2. Opening a savefile starts with a black display, no audio, and every parameter at its default value.
-3. An empty music filter matches every track. A scene that should have no music uses a separate "No music" setting.
+3. An empty audio filter matches every track. A scene that should have no audio uses a separate "No audio" setting.
 4. Closing the control window quits the app. Closing the display window does not.
 5. The savefile extension is `.scenes`.
 
@@ -46,10 +46,10 @@ Video or animated backgrounds, battle maps and tokens, streaming services, remot
 ## 2. Concepts
 
 - **Project**: everything in one savefile.
-- **Scene**: a name, images, ambience, a music filter and pinned sound effects.
+- **Scene**: a name, images, an audio filter and pinned sound effects.
 - **Parameter**: a project-wide setting with named values, such as `Time: day, dusk, night` or `Weather: clear, rain`. Exactly one value is active at a time.
-- **Variant**: an alternative image or ambience loop used when its conditions match the active parameter values.
-- **Tag**: a label on music tracks, such as `calm`, `combat` or `eerie`.
+- **Variant**: an alternative image used when its conditions match the active parameter values.
+- **Tag**: a label on audio tracks, such as `calm`, `combat` or `eerie`.
 - **Live scene**: the scene currently shown to the players.
 
 ## 3. Functional requirements
@@ -59,8 +59,7 @@ Video or animated backgrounds, battle maps and tokens, streaming services, remot
 - **SC-1** The GM must be able to create, rename, duplicate, move and delete scenes.
 - **SC-2** Scenes must be organised in nestable folders and be searchable by name.
 - **SC-3** A scene may have one default image and any number of image variants. If the chosen variant's image is missing or damaged, the default image is used. A scene with no usable image shows black.
-- **SC-4** A scene may have one default ambience loop and any number of ambience variants. A variant can be set to silence.
-- **SC-5** A scene must have either a music filter or the "No music" setting.
+- **SC-5** A scene must have either an audio filter or the "No audio" setting.
 - **SC-6** A scene may override the image fit and the fade durations.
 - **SC-7** Each image must have a focal point, set by clicking on it and centred by default.
 
@@ -71,7 +70,7 @@ Video or animated backgrounds, battle maps and tokens, streaming services, remot
 - **PA-3** Changing a parameter must update the live scene using the same transitions as a scene change.
 - **PA-4** A variant's conditions list one or more accepted values for one or more parameters, for example `Time is dusk or night` and `Weather is rain`.
 
-**Choosing a variant.** The same rules apply to images and ambience:
+**Choosing a variant.** These rules apply to image variants:
 
 1. Keep the variants whose conditions are all met.
 2. Prefer the one that constrains the most parameters.
@@ -89,9 +88,9 @@ Example with `Time = night` and `Weather = rain`, where Time is listed first:
 | Time = day | Never matches |
 
 - **PA-5** The scene editor must let the GM try parameter values and see which variant would be chosen, without affecting the live scene.
-- **PA-6** Deleting a parameter value must first list the variants and music rules that use it. If a condition is left with no accepted values, that variant or rule becomes inactive and is flagged. It must never silently become unconditional.
+- **PA-6** Deleting a parameter value must first list the variants and audio rules that use it. If a condition is left with no accepted values, that variant or rule becomes inactive and is flagged. It must never silently become unconditional.
 
-### 3.3 Music library and tags
+### 3.3 Audio library and tags
 
 - **MU-1** The GM must be able to import tracks by file picker or drag and drop, including several at once.
 - **MU-2** Title and artist must be read from file metadata when available, with the file name as fallback, and must be editable.
@@ -108,12 +107,12 @@ Example with `Time = night` and `Weather = rain`, where Time is listed first:
 - **MU-8** The filter editor must show how many tracks fit, and list them, for the parameter values being tried.
 - **MU-9** The editor must warn when a combination can never match, for example when a tag is in both *all of* and *none of*.
 
-### 3.4 Music playback and smart shuffle
+### 3.4 Audio playback and smart shuffle
 
 - **PL-1** When the scene or a parameter changes, the current track continues if it fits the new filter. Otherwise it crossfades to a newly picked track.
-- **PL-2** A new track is picked only once changes have settled for 300 ms, so clicking quickly through scenes does not use up tracks. The old track starts fading at once, together with the image (TR-3), and comes back if the GM returns to a scene it fits before it is gone. No track is picked while music is paused or stopped.
+- **PL-2** A new track is picked only once changes have settled for 300 ms, so clicking quickly through scenes does not use up tracks. The old track starts fading at once, together with the image (TR-3), and comes back if the GM returns to a scene it fits before it is gone. No track is picked while audio is paused or stopped.
 - **PL-3** A track that ends crossfades into the next pick. The fade is shortened for very short tracks.
-- **PL-4** If no track fits, the music fades out and the control window shows a persistent warning. Music resumes once a scene, parameter or tag change makes a track fit.
+- **PL-4** If no track fits, the audio fades out and the control window shows a persistent warning. Audio resumes once a scene, parameter or tag change makes a track fit.
 - **PL-5** The GM must be able to pause, resume, skip, and play a specific track. A specific track plays even if it does not fit the filter; shuffle resumes when it ends or at the next change that requires a pick. A change that leaves the effective filter the same does not.
 
 **Shuffle algorithm.** The history records the order in which tracks started in this session, across all scenes. It is cleared when the app closes or another project opens. To pick from the `n` tracks that fit:
@@ -131,22 +130,20 @@ For a fixed set of fitting tracks this guarantees:
 
 With a single fitting track, it repeats. A track counts as played when it starts, even if it is skipped.
 
-### 3.5 Ambience and sound effects
+### 3.5 Sound effects and volumes
 
-- **AU-1** Ambience loops until the scene or a parameter selects a different one, then crossfades. If the selected loop is already playing, it continues without restarting.
-- **AU-2** Loops must have no audible gap, including MP3 files, which contain padding.
 - **AU-3** Sound effects live on a project-wide board. A scene can pin effects, which are shown first and triggered with keys 1 to 9.
 - **AU-4** Effects can overlap each other. A "stop effects" button ends all of them.
-- **AU-5** There must be separate volume and mute controls for master, music, ambience and effects.
+- **AU-5** There must be separate volume and mute controls for master, audio and effects.
 - **AU-6** The GM should be able to choose the audio output device.
 
 ### 3.6 Transitions
 
 - **TR-1** Switching scenes must crossfade directly from the old image to the new one, with no black flash or dip in brightness.
 - **TR-2** The new image must be fully decoded before its fade begins.
-- **TR-3** Image, music and ambience transitions caused by the same action must start together. If the image is not ready within 500 ms, audio starts without it.
+- **TR-3** Image and audio transitions caused by the same action must start together. If the image is not ready within 500 ms, audio starts without it.
 - **TR-4** Switching during a transition must continue smoothly from what is currently visible and audible. The latest choice wins.
-- **TR-5** Defaults are 2 seconds for images and 3 seconds for music and ambience. Both are adjustable per project and per scene; 0 means an instant cut.
+- **TR-5** Defaults are 2 seconds for images and 3 seconds for audio. Both are adjustable per project and per scene; 0 means an instant cut.
 - **TR-6** If the resolved image is unchanged, the display must not transition.
 - **TR-7** Edits to the live scene must not interrupt the game. The control window shows **Update live** when the live scene has unapplied changes. Going live again or changing a parameter also applies them.
 
@@ -160,7 +157,7 @@ With a single fitting track, it repeats. A track counts as played when it starts
   - pinned effects and volumes
 - **CW-2** Clicking a scene thumbnail makes it live immediately. Editing is a separate, clearly distinct action, so the GM cannot go live by accident while editing.
 - **CW-3** **Blackout** fades the display to black while audio continues. **Stop audio** fades out all sound. Both are toggles.
-- **CW-4** Separate views must exist for editing scenes, the music library, effects, and project settings.
+- **CW-4** Separate views must exist for editing scenes, the audio library, effects, and project settings.
 - **CW-5** Undo and redo must cover project edits, but not live actions such as switching scenes.
 
 | Key | Action |
@@ -168,7 +165,7 @@ With a single fitting track, it repeats. A track counts as played when it starts
 | Ctrl+S / Ctrl+Shift+S | Save / Save as |
 | Ctrl+Z / Ctrl+Y | Undo / redo |
 | Ctrl+F | Search scenes |
-| Space | Pause or resume music |
+| Space | Pause or resume audio |
 | N | Next track |
 | B | Blackout |
 | 1 to 9 | Pinned effects |
@@ -178,7 +175,7 @@ Single-key shortcuts are ignored while typing in a text field.
 
 ```text
 +--------------------------------------------------------------+
-| Live | Scenes | Music | Effects | Settings     Project * Save |
+| Live | Scenes | Audio | Effects | Settings     Project * Save |
 | Time: [Day][Dusk][NIGHT]     Weather: [CLEAR][Rain]           |
 +-----------+-------------------------------+------------------+
 | Search    | [thumb]  [thumb]  [thumb]     | Player view      |
@@ -187,7 +184,7 @@ Single-key shortcuts are ignored while typing in a text field.
 |   Forest  |  Forest*  Cave                | Track title      |
 |   Cave    |                               | Pause  Next      |
 +-----------+-------------------------------+------------------+
-| Effects: [1 Thunder][2 Door] ...  | Master Music Amb. Effects |
+| Effects: [1 Thunder][2 Door] ...  |       Master Audio Effects|
 +--------------------------------------------------------------+
 ```
 
@@ -250,7 +247,7 @@ Both windows disable background throttling, so fades continue when a window is c
 
 ### 5.2 Going live
 
-1. The control window resolves the image, ambience and music filter from the scene and active parameters.
+1. The control window resolves the image and audio filter from the scene and active parameters.
 2. It sends `prepare` with the image to the display window.
 3. The display decodes the image off-screen and replies `ready`.
 4. The control window sends `start` and begins the audio transitions together. Without a display window, or after 500 ms, audio starts immediately.
@@ -267,14 +264,12 @@ The focal point needs a calculated, clamped offset. CSS `object-position` percen
 ### 5.4 Audio engine
 
 ```text
-music A/B    -> fade -> track volume -> music bus   --+
-ambience A/B -> fade ----------------> ambience bus --+-> master -> output
-effects      ------------------------> effects bus  --+
+audio A/B -> fade -> track volume -> audio bus   --+-> master -> output
+effects   ------------------------> effects bus  --+
 ```
 
 - Web Audio handles mixing, with equal-power curves for crossfades.
-- Music and ambience are streamed through media elements, never fully decoded into memory. Ten minutes of decoded stereo audio takes about 230 MB.
-- Ambience loops by overlapping the end of one player with the start of a second. This hides both MP3 padding and imperfect loops.
+- Tracks are streamed through media elements, never fully decoded into memory. Ten minutes of decoded stereo audio takes about 230 MB.
 - Effects are decoded ahead of time for low latency, within a bounded cache. Effects longer than 60 seconds are streamed.
 
 ### 5.5 Media access
@@ -391,7 +386,6 @@ interface Effect { id: Id; assetId: Id; name: string; gainDb: number }
 type Conditions = Record<Id, Id[]>;
 
 interface ImageRef { assetId: Id; focal: { x: number; y: number } } // 0 to 1
-interface AmbienceRef { assetId: Id; gainDb: number }
 
 interface Variant<T> { id: Id; when: Conditions; content: T }
 
@@ -403,11 +397,7 @@ interface Scene {
   folderId: Id | null;
   order: number;
   image: { default: ImageRef | null; variants: Variant<ImageRef>[] };
-  ambience: {
-    default: AmbienceRef | null;
-    variants: Variant<AmbienceRef | null>[];   // null means silence
-  };
-  music:
+  audio:
     | { mode: "none" }
     | {
         mode: "filter";
@@ -428,7 +418,7 @@ Volumes, output device, window positions and the chosen display screen belong to
 **Unit tests** (pure logic, no Electron):
 
 - Variant choice: specificity, both tie-breaks, default fallback, broken conditions.
-- Music filter: empty lists, combined rules, contradictions.
+- Audio filter: empty lists, combined rules, contradictions.
 - Shuffle with a seeded random source: the guarantees in 3.4 for 1, 2, 3 and many tracks, and history shared across scenes.
 
 **Savefile tests:**
@@ -444,7 +434,7 @@ Volumes, output device, window positions and the chosen display screen belong to
 - Closing and reopening the display restores the image.
 - Recovery works after a forced exit.
 
-**Manual checks:** two-screen use, unplugging the second screen, audible loop gaps, crossfade smoothness, and the 8-hour run.
+**Manual checks:** two-screen use, unplugging the second screen, crossfade smoothness, and the 8-hour run.
 
 **CI:** GitHub Actions runs type checking, lint, unit and savefile tests, end-to-end tests, and the Windows installer build on branch pushes and pull requests. Each successful default-branch push creates a prerelease with the Windows installer. Large-file, performance and manual checks remain separate.
 
@@ -453,8 +443,8 @@ Volumes, output device, window positions and the chosen display screen belong to
 1. **Risky parts first**: two windows, crossfading images, and audio streamed directly from a ZIP over 4 GB.
 2. **Projects**: data model, importing, save, open and crash recovery.
 3. **Scenes**: folders, editor, parameters, image variants, going live.
-4. **Music**: library, tags, filters, parameter rules, smart shuffle, crossfades.
-5. **Ambience and effects**: loops, variants, effects board, mixer.
+4. **Audio**: library, tags, filters, parameter rules, smart shuffle, crossfades.
+5. **Effects**: effects board, mixer.
 6. **Finishing**: undo, shortcuts, screen handling, performance targets, installer.
 
 Version 1 is complete when every "must" is met, the automated tests pass, and the quality targets have been measured.

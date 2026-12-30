@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Scenes is a Windows desktop app (Electron, TypeScript, React) that lets a tabletop RPG game master show images and play music for the current scene.
+Scenes is a Windows desktop app (Electron, TypeScript, React) that lets a tabletop RPG game master show images and play audio for the current scene.
 
 [requirements.md](requirements.md) is the source of truth for behaviour and design. Read the sections relevant to your task before writing code.
 

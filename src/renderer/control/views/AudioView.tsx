@@ -4,7 +4,7 @@ import { FileButton, formatTime, GainSlider, sortTags, TagInput, TagPicker, Text
 import { VirtualList } from "../components/widgets.tsx";
 import { importTracks } from "../media.ts";
 import { findTag, normaliseTag, replaceTag, setTrackTag, tagUsage } from "../state/edits.ts";
-import { music, useLive } from "../state/live.ts";
+import { audio, useLive } from "../state/live.ts";
 import { edit, getProject, useProject } from "../state/project.ts";
 import { ask, confirm } from "../state/ui.ts";
 
@@ -16,7 +16,7 @@ const editTrack = (id: Id, recipe: (track: Track) => void, key?: string) =>
     if (track) recipe(track);
   }, key && `${id}:${key}`);
 
-export function MusicView() {
+export function AudioView() {
   const tracks = useProject((s) => s.project.tracks);
   const tags = useProject((s) => s.project.tags);
   const [search, setSearch] = useState("");
@@ -51,8 +51,8 @@ export function MusicView() {
     setSelection(next);
   };
   return (
-    <div className="music-view">
-      <section className={drop.over ? "library drop-over" : "library"} aria-label="Music library" {...drop.props}>
+    <div className="audio-view">
+      <section className={drop.over ? "library drop-over" : "library"} aria-label="Audio library" {...drop.props}>
         <div className="toolbar">
           <FileButton kind="audio" multiple className="primary" onPaths={(paths) => void importTracks(paths)}>
             Import tracks
@@ -117,7 +117,7 @@ interface TrackRowProps {
 
 function TrackRow({ track, selected, onToggle }: TrackRowProps) {
   const issue = useProject((s) => s.issues[track.assetId]);
-  const playing = useLive((s) => s.music.track?.id === track.id);
+  const playing = useLive((s) => s.audio.track?.id === track.id);
   const stopped = useLive((s) => s.audioStopped);
   return (
     <div className={`track-row${selected ? " selected" : ""}${playing ? " playing" : ""}`} style={{ height: ROW_HEIGHT }}>
@@ -132,7 +132,7 @@ function TrackRow({ track, selected, onToggle }: TrackRowProps) {
         disabled={!!issue || stopped}
         title={stopped ? "All audio is stopped" : "Play now, for the players"}
         aria-label={`Play ${track.title} now`}
-        onClick={() => music.playTrack(track)}
+        onClick={() => audio.playTrack(track)}
       >
         {playing ? "Playing" : "Play"}
       </button>

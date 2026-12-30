@@ -2,7 +2,7 @@
   "name": "scenes",
   "productName": "Scenes",
   "version": "1.0.0",
-  "description": "Show images and play music for tabletop RPG scenes",
+  "description": "Show images and play audio for tabletop RPG scenes",
   "author": "Scenes",
   "private": true,
   "type": "module",

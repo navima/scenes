@@ -160,7 +160,7 @@ test("stays responsive with 1,000 scenes and 5,000 tracks", async ({ folder }) =
     await time("Clear search", "type", ""),
     await time("Go live", "click", "Go live: Place 500"),
     await time("Open Scenes", "click", "Scenes"),
-    await time("Open Music", "click", "Music"),
+    await time("Open Audio", "click", "Audio"),
     await time("Search tracks", "type", "song 49"),
     await time("Open Live", "click", "Live"),
   ];
@@ -169,7 +169,7 @@ test("stays responsive with 1,000 scenes and 5,000 tracks", async ({ folder }) =
 });
 
 test("does not keep growing during continuous playback", async ({ folder }) => {
-  // Very short tracks and loops: 3 minutes here start about as many players as 8 hours of normal use.
+  // Very short tracks: 3 minutes here start about as many players as 8 hours of normal use.
   const file = await buildProject(folder, (p) => (p.settings.audioFadeMs = 300));
   const session = await ProjectSession.open(join(folder, "build"), file);
   const { project } = session;
@@ -185,8 +185,6 @@ test("does not keep growing during continuous playback", async ({ folder }) => {
   for (let i = 0; i < 6; i++) {
     project.tracks.push({ id: `short${i}`, assetId: await add(1.5, 200 + i * 50), title: `Short ${i}`, durationMs: 1500, gainDb: 0, tagIds: ["calm", "combat"] });
   }
-  const loop = await add(0.6, 90);
-  for (const scene of project.scenes) scene.ambience.default = { assetId: loop, gainDb: 0 };
   await session.session.save(project, file);
   await session.session.close();
 

@@ -1,6 +1,5 @@
 import type {
   ActiveValues,
-  AmbienceRef,
   Conditions,
   Fit,
   Id,
@@ -8,7 +7,7 @@ import type {
   Parameter,
   Project,
   Scene,
-  SceneMusic,
+  SceneAudio,
   TagFilter,
   Track,
   Variant,
@@ -78,10 +77,10 @@ function isMoreSpecific(a: Conditions, b: Conditions, parameters: Parameter[]): 
 
 const union = (a: Id[], b: Id[]): Id[] => [...new Set([...a, ...b])];
 
-export function effectiveFilter(music: SceneMusic, active: ActiveValues): TagFilter | null {
-  if (music.mode === "none") return null;
-  let filter = music.filter;
-  for (const rule of music.rules) {
+export function effectiveFilter(audio: SceneAudio, active: ActiveValues): TagFilter | null {
+  if (audio.mode === "none") return null;
+  let filter = audio.filter;
+  for (const rule of audio.rules) {
     if (!conditionsMatch(rule.when, active)) continue;
     filter = {
       allOf: union(filter.allOf, rule.add.allOf),
@@ -116,13 +115,13 @@ const MAX_COMBINATIONS = 4096;
  * scene's rules matter, so an entry with empty `values` means it is always impossible.
  */
 export function findContradictions(
-  music: SceneMusic,
+  audio: SceneAudio,
   parameters: Parameter[],
 ): { values: ActiveValues; tagIds: Id[] }[] {
-  if (music.mode === "none") return [];
-  const base = contradictingTags(music.filter);
+  if (audio.mode === "none") return [];
+  const base = contradictingTags(audio.filter);
   if (base.length > 0) return [{ values: {}, tagIds: base }];
-  const used = parameters.filter((p) => music.rules.some((rule) => Object.hasOwn(rule.when, p.id)));
+  const used = parameters.filter((p) => audio.rules.some((rule) => Object.hasOwn(rule.when, p.id)));
   let combinations: ActiveValues[] = [{}];
   for (const parameter of used) {
     combinations = combinations
@@ -130,14 +129,13 @@ export function findContradictions(
       .slice(0, MAX_COMBINATIONS);
   }
   return combinations.flatMap((values) => {
-    const tagIds = contradictingTags(effectiveFilter(music, values)!);
+    const tagIds = contradictingTags(effectiveFilter(audio, values)!);
     return tagIds.length > 0 ? [{ values, tagIds }] : [];
   });
 }
 
 export interface ResolvedScene {
   image: { ref: ImageRef; fit: Fit } | null;
-  ambience: AmbienceRef | null;
   filter: TagFilter | null;
   imageFadeMs: number;
   audioFadeMs: number;
@@ -151,11 +149,9 @@ export function resolveScene(
 ): ResolvedScene {
   const imageVariant = chooseVariant(scene.image.variants, project.parameters, active);
   const ref = [imageVariant?.content, scene.image.default].find((r) => r && isUsable(r.assetId)) ?? null;
-  const ambienceVariant = chooseVariant(scene.ambience.variants, project.parameters, active);
   return {
     image: ref && { ref, fit: scene.fit ?? "cover" },
-    ambience: ambienceVariant ? ambienceVariant.content : scene.ambience.default,
-    filter: effectiveFilter(scene.music, active),
+    filter: effectiveFilter(scene.audio, active),
     imageFadeMs: scene.imageFadeMs ?? project.settings.imageFadeMs,
     audioFadeMs: scene.audioFadeMs ?? project.settings.audioFadeMs,
   };

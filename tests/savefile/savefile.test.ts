@@ -357,6 +357,14 @@ describe("untrusted and damaged files", () => {
     expect(upgradeManifest({ formatVersion: 3 }, steps, 3).upgraded).toBe(false);
   });
 
+  it("upgrades version 1: drops ambience and renames music to audio", () => {
+    const music = { mode: "filter", filter: { allOf: ["calm"], anyOf: [], noneOf: [] }, rules: [] };
+    const scene = { id: "s", name: "Inn", ambience: { default: null, variants: [] }, music };
+    const { manifest, upgraded } = upgradeManifest({ formatVersion: 1, scenes: [scene] });
+    expect(upgraded).toBe(true);
+    expect(manifest).toEqual({ formatVersion: 2, scenes: [{ id: "s", name: "Inn", audio: music }] });
+  });
+
   it("keeps the original as .bak at the first save after an upgrade (SV-6)", async () => {
     const { session, project } = await makeSaved();
     const before = await readFile(file);

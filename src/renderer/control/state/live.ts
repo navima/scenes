@@ -3,16 +3,15 @@ import { mediaUrl, thumbUrl, type DisplayStatus, type StageImage, type StageRepl
 import type { ActiveValues, Effect, Id, LiveState, Parameter, Project, Scene, Track } from "../../../shared/model.ts";
 import { defaultValues, normaliseValues, resolveScene, type ResolvedScene } from "../../../shared/resolve.ts";
 import { Stage } from "../../stage/stage.ts";
-import { AmbienceController } from "../audio/ambience.ts";
 import { EffectsPlayer } from "../audio/effects.ts";
 import { AudioEngine } from "../audio/engine.ts";
-import { MusicController } from "../audio/music.ts";
+import { AudioController } from "../audio/controller.ts";
 import { ensureThumbnail } from "../media.ts";
 import { getProject, isUsable, reportIssue, useProject } from "./project.ts";
 import { api, toast, useUi } from "./ui.ts";
 
 const DISPLAY_READY_TIMEOUT_MS = 500;
-const MUSIC_TICK_MS = 200;
+const AUDIO_TICK_MS = 200;
 const HOVER_MS = 80;
 
 interface LiveStoreState {
@@ -22,7 +21,7 @@ interface LiveStoreState {
   blackout: boolean;
   audioStopped: boolean;
   display: DisplayStatus;
-  music: { track: Track | null; manual: boolean; paused: boolean; noMatch: boolean };
+  audio: { track: Track | null; manual: boolean; paused: boolean; noMatch: boolean };
   effectsPlaying: number;
 }
 
@@ -32,18 +31,18 @@ export const useLive = create<LiveStoreState>(() => ({
   blackout: false,
   audioStopped: false,
   display: { open: false, fullscreen: false, aspectRatio: 16 / 9, screenId: null, screens: [] },
-  music: { track: null, manual: false, paused: false, noMatch: false },
+  audio: { track: null, manual: false, paused: false, noMatch: false },
   effectsPlaying: 0,
 }));
 
 export const engine = new AudioEngine();
 
-export const music: MusicController = new MusicController({
-  createVoice: (track) => engine.acquire(engine.bus("music"), mediaUrl(track.assetId), track.gainDb),
+export const audio: AudioController = new AudioController({
+  createVoice: (track) => engine.acquire(engine.bus("audio"), mediaUrl(track.assetId), track.gainDb),
   tracks: () => getProject().tracks.filter((t) => isUsable(t.assetId)),
   onChange: () =>
     useLive.setState({
-      music: { track: music.track, manual: music.isManual, paused: music.paused, noMatch: music.noMatch },
+      audio: { track: audio.track, manual: audio.isManual, paused: audio.paused, noMatch: audio.noMatch },
     }),
   onBroken: (track) => {
     reportIssue(track.assetId);
@@ -51,12 +50,11 @@ export const music: MusicController = new MusicController({
   },
 });
 
-const brokenAudio = (what: string) => (assetId: Id) => {
+const brokenEffect = (assetId: Id) => {
   reportIssue(assetId);
-  toast(`${what} could not be played: ${useProject.getState().issues[assetId]?.originalName}`, "error");
+  toast(`An effect could not be played: ${useProject.getState().issues[assetId]?.originalName}`, "error");
 };
-const ambience = new AmbienceController(engine, brokenAudio("Ambience"));
-const effects = new EffectsPlayer(engine, brokenAudio("An effect"), () =>
+const effects = new EffectsPlayer(engine, brokenEffect, () =>
   useLive.setState({ effectsPlaying: effects.playingCount }),
 );
 
@@ -79,9 +77,7 @@ const toStageImage = (image: ResolvedScene["image"]): StageImage | null =>
 /** Follows section 5.2: prepare, wait for the decoded image, then start image and audio together. */
 function transition(resolved: ResolvedScene): void {
   const startAudio = () => {
-    music.apply(resolved.filter, resolved.audioFadeMs);
-    const loop = resolved.ambience;
-    ambience.apply(loop && isUsable(loop.assetId) ? loop : null, resolved.audioFadeMs);
+    audio.apply(resolved.filter, resolved.audioFadeMs);
   };
   if (!pending && imageKey(resolved.image) === imageKey(shownImage)) {
     startAudio();
@@ -193,10 +189,10 @@ export function setParameter(parameterId: Id, valueId: Id): void {
 }
 
 /** The parts of a scene that players notice. Renaming or moving a scene needs no update. */
-const playerContent = ({ image, ambience: loops, music: tracks, fit, imageFadeMs, audioFadeMs }: Scene) =>
-  JSON.stringify([image, loops, tracks, fit, imageFadeMs, audioFadeMs]);
+const playerContent = ({ image, audio: tracks, fit, imageFadeMs, audioFadeMs }: Scene) =>
+  JSON.stringify([image, tracks, fit, imageFadeMs, audioFadeMs]);
 
-const outcome = ({ image, ambience: loop, filter }: ResolvedScene) => JSON.stringify([image, loop, filter]);
+const outcome = ({ image, filter }: ResolvedScene) => JSON.stringify([image, filter]);
 
 export function hasUnappliedChanges(
   project: Project,
@@ -229,8 +225,7 @@ export function toggleStopAudio(): void {
 function setAudioStopped(stopped: boolean, fadeMs: number): void {
   useLive.setState({ audioStopped: stopped });
   engine.setStopped(stopped, fadeMs);
-  music.setStopped(stopped, fadeMs);
-  ambience.setStopped(stopped, fadeMs);
+  audio.setStopped(stopped, fadeMs);
   if (stopped) effects.stopAll(fadeMs);
 }
 
@@ -255,8 +250,7 @@ export const liveState = (): LiveState => {
 export function resetLive(recovered: LiveState | null = null): void {
   if (pending) clearTimeout(pending.timer);
   pending = null;
-  music.reset();
-  ambience.reset();
+  audio.reset();
   effects.reset();
   for (const command of [
     { type: "prepare", seq: ++seq, image: null },
@@ -281,13 +275,13 @@ export function resetLive(recovered: LiveState | null = null): void {
 }
 
 export function startLiveServices(): void {
-  setInterval(() => music.tick(), MUSIC_TICK_MS);
+  setInterval(() => audio.tick(), AUDIO_TICK_MS);
   const syncParameters = (parameters: Parameter[]) =>
     useLive.setState(({ active }) => ({ active: normaliseValues(parameters, active) }));
   useProject.subscribe((state, previous) => {
     if (state.project.parameters !== previous.project.parameters) syncParameters(state.project.parameters);
     if (state.project.tracks !== previous.project.tracks || state.issues !== previous.issues) {
-      music.libraryChanged();
+      audio.libraryChanged();
     }
     if (state.project.effects !== previous.project.effects) preloadEffects();
   });

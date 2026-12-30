@@ -18,7 +18,7 @@ export const COLOURS = {
 export const imageOf = (name: keyof typeof COLOURS) => makePng(320, 180, COLOURS[name]);
 export const idOf = (data: Buffer) => createHash("sha256").update(data).digest("hex");
 
-/** Three scenes, a Time parameter, two tracks, a loop and an effect. */
+/** Three scenes, a Time parameter, two tracks and an effect. */
 export async function buildProject(folder: string, change?: (project: Project) => void): Promise<string> {
   const work = join(folder, "build");
   await mkdir(work, { recursive: true });
@@ -54,17 +54,15 @@ export async function buildProject(folder: string, change?: (project: Project) =
   });
   project.tracks = [await track("Quiet inn", 220, ["calm"]), await track("Ambush", 440, ["combat"])];
   project.effects = [{ id: "door", assetId: await add("door.wav", makeWav(2, 660), "audio"), name: "Door", gainDb: 0 }];
-  const loop = await add("rain.wav", makeWav(3, 110), "audio");
 
   const scenes = (["red", "green", "blue"] as const).map((colour, i) => {
     const scene = createScene(`Scene ${colour}`, null, i);
     scene.id = colour;
     scene.image.default = { assetId: images[colour], focal };
-    scene.music = { mode: "filter", filter: { allOf: [colour === "blue" ? "combat" : "calm"], anyOf: [], noneOf: [] }, rules: [] };
+    scene.audio = { mode: "filter", filter: { allOf: [colour === "blue" ? "combat" : "calm"], anyOf: [], noneOf: [] }, rules: [] };
     return scene;
   });
   scenes[0]!.image.variants = [{ id: "v", when: { time: ["night"] }, content: { assetId: images.night, focal } }];
-  scenes[0]!.ambience.default = { assetId: loop, gainDb: 0 };
   scenes[0]!.pinnedEffectIds = ["door"];
   project.scenes = scenes;
   change?.(project);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { containRect, coverRect } from "../../src/shared/geometry.ts";
-import type { Conditions, Parameter, SceneMusic, TagFilter, Variant } from "../../src/shared/model.ts";
+import type { Conditions, Parameter, SceneAudio, TagFilter, Variant } from "../../src/shared/model.ts";
 import { createProject, createScene, repairProject } from "../../src/shared/model.ts";
 import {
   chooseVariant,
@@ -60,13 +60,13 @@ describe("variant choice (3.2)", () => {
 });
 
 const filter = (allOf: string[] = [], anyOf: string[] = [], noneOf: string[] = []): TagFilter => ({ allOf, anyOf, noneOf });
-const music = (base: TagFilter, ...rules: [Conditions, TagFilter][]): SceneMusic => ({
+const audio = (base: TagFilter, ...rules: [Conditions, TagFilter][]): SceneAudio => ({
   mode: "filter",
   filter: base,
   rules: rules.map(([when, add], i) => ({ id: String(i), when, add })),
 });
 
-describe("music filter (3.3)", () => {
+describe("audio filter (3.3)", () => {
   it("applies the three lists, and empty lists add no restriction", () => {
     const track = { tagIds: ["calm", "town"] };
     expect(trackFits({ tagIds: [] }, filter())).toBe(true);
@@ -78,7 +78,7 @@ describe("music filter (3.3)", () => {
   });
 
   it("adds every matching rule on top of the scene filter", () => {
-    const m = music(
+    const m = audio(
       filter(["calm"]),
       [{ time: ["night"] }, filter(["eerie"])],
       [{ weather: ["rain"] }, filter([], ["storm"], ["happy"])],
@@ -90,9 +90,9 @@ describe("music filter (3.3)", () => {
   });
 
   it("finds impossible combinations (MU-9)", () => {
-    expect(findContradictions(music(filter(["a"], [], ["a"])), parameters)).toEqual([{ values: {}, tagIds: ["a"] }]);
-    expect(findContradictions(music(filter([], ["a", "b"], ["a"])), parameters)).toEqual([]);
-    const m = music(filter([], ["a", "b"]), [{ time: ["night"] }, filter([], [], ["a"])], [{ weather: ["rain"] }, filter([], [], ["b"])]);
+    expect(findContradictions(audio(filter(["a"], [], ["a"])), parameters)).toEqual([{ values: {}, tagIds: ["a"] }]);
+    expect(findContradictions(audio(filter([], ["a", "b"], ["a"])), parameters)).toEqual([]);
+    const m = audio(filter([], ["a", "b"]), [{ time: ["night"] }, filter([], [], ["a"])], [{ weather: ["rain"] }, filter([], [], ["b"])]);
     expect(findContradictions(m, parameters)).toEqual([{ values: { time: "night", weather: "rain" }, tagIds: ["a", "b"] }]);
   });
 });
@@ -101,13 +101,10 @@ describe("resolving a scene", () => {
   const project = { ...createProject(), parameters };
   const image = (id: string) => ({ assetId: id, focal: { x: 0.5, y: 0.5 } });
 
-  it("uses silence variants, and overrides project fades", () => {
+  it("overrides project fades", () => {
     const scene = createScene("s", null, 0);
-    scene.ambience.default = { assetId: "wind", gainDb: 0 };
-    scene.ambience.variants = [{ id: "v", when: { time: ["night"] }, content: null }];
     scene.imageFadeMs = 0;
-    expect(resolveScene(project, scene, active)).toMatchObject({ ambience: null, image: null, imageFadeMs: 0, audioFadeMs: 3000 });
-    expect(resolveScene(project, scene, { ...active, time: "day" }).ambience?.assetId).toBe("wind");
+    expect(resolveScene(project, scene, active)).toMatchObject({ image: null, imageFadeMs: 0, audioFadeMs: 3000 });
   });
 
   it("falls back to the default image when the chosen one is unusable, then to black", () => {
@@ -132,7 +129,7 @@ describe("repairing untrusted projects", () => {
       { id: "c", name: "c", parentId: "gone", order: 0 },
     ];
     const scene = createScene("s", "gone", 0);
-    scene.music = music(filter([], ["gone"]));
+    scene.audio = audio(filter([], ["gone"]));
     project.scenes = [scene];
     const repaired = repairProject(project);
     const parents = new Map(repaired.folders.map((f) => [f.id, f.parentId]));
@@ -141,7 +138,7 @@ describe("repairing untrusted projects", () => {
       for (let at: string | null = start; at !== null; at = parents.get(at) ?? null) expect(++steps).toBeLessThan(5);
     }
     expect(repaired.scenes[0]!.folderId).toBeNull();
-    expect(repaired.scenes[0]!.music).toEqual(scene.music);
+    expect(repaired.scenes[0]!.audio).toEqual(scene.audio);
   });
 });
 

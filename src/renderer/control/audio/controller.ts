@@ -7,7 +7,7 @@ const PAUSE_FADE_MS = 150;
 const MAX_FADING_VOICES = 4;
 
 /** One playing track, as provided by the audio engine. */
-export interface MusicVoice {
+export interface AudioVoice {
   /** Seconds, or NaN until known. */
   readonly duration: number;
   readonly position: number;
@@ -21,8 +21,8 @@ export interface MusicVoice {
   fadeOut(fadeMs: number, onReleased: () => void): void;
 }
 
-export interface MusicHost {
-  createVoice(track: Track): MusicVoice;
+export interface AudioHost {
+  createVoice(track: Track): AudioVoice;
   /** Library tracks whose media is usable. */
   tracks(): Track[];
   onChange(): void;
@@ -31,19 +31,19 @@ export interface MusicHost {
 
 interface Playing {
   track: Track;
-  voice: MusicVoice;
+  voice: AudioVoice;
   manual: boolean;
   ending: boolean;
 }
 
 const sameFilter = (a: TagFilter | null, b: TagFilter | null) => JSON.stringify(a) === JSON.stringify(b);
 
-/** Decides what music plays: section 3.4. */
-export class MusicController {
+/** Decides what audio plays: section 3.4. */
+export class AudioController {
   paused = false;
   stopped = false;
   noMatch = false;
-  private readonly host: MusicHost;
+  private readonly host: AudioHost;
   private readonly random: () => number;
   private readonly history = new PlayHistory();
   private filter: TagFilter | null = null;
@@ -51,13 +51,13 @@ export class MusicController {
   private current: Playing | null = null;
   /** Still fading out after a scene change, and able to come back if the next scene fits it. */
   private leaving: Playing | null = null;
-  private fading: MusicVoice[] = [];
+  private fading: AudioVoice[] = [];
   private settleTimer: ReturnType<typeof setTimeout> | undefined;
   private stopTimer: ReturnType<typeof setTimeout> | undefined;
   /** A change arrived while paused or stopped, and must be evaluated on resume. */
   private stale = false;
 
-  constructor(host: MusicHost, random: () => number = Math.random) {
+  constructor(host: AudioHost, random: () => number = Math.random) {
     this.host = host;
     this.random = random;
   }

@@ -10,7 +10,7 @@ declare global {
 
 export const api = window.scenes;
 
-export type View = "live" | "scenes" | "music" | "effects" | "settings";
+export type View = "live" | "scenes" | "audio" | "effects" | "settings";
 
 export interface DialogOptions {
   title: string;
@@ -45,7 +45,7 @@ export const useUi = create<UiState>(() => ({
   saving: null,
   importing: null,
   searchRequest: 0,
-  volumes: { master: bus, music: bus, ambience: bus, effects: bus },
+  volumes: { master: bus, audio: bus, effects: bus },
   outputDeviceId: "",
   version: "",
 }));

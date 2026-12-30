@@ -13,8 +13,7 @@ const bounds = z.object({
 const DEFAULTS: AppSettings = {
   volumes: {
     master: { level: 0.8, muted: false },
-    music: { level: 0.8, muted: false },
-    ambience: { level: 0.8, muted: false },
+    audio: { level: 0.8, muted: false },
     effects: { level: 0.8, muted: false },
   },
   outputDeviceId: "",
@@ -27,8 +26,14 @@ const DEFAULTS: AppSettings = {
   recentFiles: [],
 };
 
+/** Settings written before the music bus was renamed keep their volume. */
+function renameMusicBus(volumes: unknown) {
+  if (typeof volumes !== "object" || volumes === null || !("music" in volumes)) return volumes;
+  return { ...volumes, audio: volumes.music };
+}
+
 export const settingsSchema = z.object({
-  volumes: z.object({ master: bus, music: bus, ambience: bus, effects: bus }).catch(DEFAULTS.volumes),
+  volumes: z.preprocess(renameMusicBus, z.object({ master: bus, audio: bus, effects: bus })).catch(DEFAULTS.volumes),
   outputDeviceId: z.string().catch(DEFAULTS.outputDeviceId),
   displayScreenId: z.number().nullable().catch(DEFAULTS.displayScreenId),
   displayFullscreen: z.boolean().catch(DEFAULTS.displayFullscreen),

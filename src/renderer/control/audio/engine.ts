@@ -1,7 +1,7 @@
 import type { AppSettings, Bus } from "../../../shared/ipc.ts";
 import { dbToGain, Fader } from "./fader.ts";
 
-const BUSES = ["music", "ambience", "effects"] as const;
+const BUSES = ["audio", "effects"] as const;
 
 type SinkContext = AudioContext & { setSinkId?: (id: string) => Promise<void> };
 
@@ -16,8 +16,7 @@ export class AudioEngine {
 
   constructor() {
     this.buses = {
-      music: new GainNode(this.context),
-      ambience: new GainNode(this.context),
+      audio: new GainNode(this.context),
       effects: new GainNode(this.context),
     };
     for (const bus of BUSES) this.buses[bus].connect(this.master);

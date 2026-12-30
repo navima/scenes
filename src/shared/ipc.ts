@@ -1,6 +1,6 @@
 import type { Asset, Fit, Id, LiveState, Project } from "./model.ts";
 
-export type Bus = "master" | "music" | "ambience" | "effects";
+export type Bus = "master" | "audio" | "effects";
 
 export interface AppSettings {
   volumes: Record<Bus, { level: number; muted: boolean }>;

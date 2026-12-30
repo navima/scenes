@@ -79,7 +79,7 @@ test("parameters switch variants, and edits wait for Update live", async ({ fold
   await expectShown(display, "red");
 });
 
-test("closing and reopening the display restores the image and leaves music alone", async ({ folder }) => {
+test("closing and reopening the display restores the image and leaves audio alone", async ({ folder }) => {
   running = await launch(folder, await buildProject(folder));
   const { app, control, display } = running;
   await goLive(control, "Scene green");
@@ -127,7 +127,7 @@ test("warns while no track fits, and resumes when a tag edit makes one fit", asy
   const { control } = running;
   await goLive(control, "Scene blue");
   await expect(control.getByText("no track fits this scene")).toBeVisible();
-  await control.getByRole("button", { name: "Music", exact: true }).click();
+  await control.getByRole("button", { name: "Audio", exact: true }).click();
   await expect(control.getByText("no track fits this scene")).toBeVisible();
   const input = control.getByRole("group", { name: "Ambush" }).getByRole("combobox");
   await input.fill(" COMBAT ");
@@ -155,7 +155,7 @@ test("builds, saves and reopens a project through the interface", async ({ folde
   await expect(control.getByRole("button", { name: /Focal point: 52% across/ })).toBeVisible();
   await control.getByLabel("Choose tracks by tag").check();
 
-  await control.getByRole("button", { name: "Music", exact: true }).click();
+  await control.getByRole("button", { name: "Audio", exact: true }).click();
   await answerDialogs({ open: [song, join(folder, "notes.wav")] });
   await control.getByRole("button", { name: "Import tracks" }).click();
   await expect(control.getByLabel("Title", { exact: true })).toHaveValue("march");

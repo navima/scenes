@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const FORMAT_VERSION = 1;
+export const FORMAT_VERSION = 2;
 export const SAVEFILE_EXTENSION = "scenes";
 
 const id = z.string().min(1).max(100);
@@ -13,7 +13,6 @@ const unit = z.number().min(0).max(1);
 const conditions = z.record(id, z.array(id));
 const tagFilter = z.object({ allOf: z.array(id), anyOf: z.array(id), noneOf: z.array(id) });
 const imageRef = z.object({ assetId, focal: z.object({ x: unit, y: unit }) });
-const ambienceRef = z.object({ assetId, gainDb });
 const variant = <T extends z.ZodType>(content: T) => z.object({ id, when: conditions, content });
 
 const parameterSchema = z.object({
@@ -51,11 +50,7 @@ const sceneSchema = z.object({
   folderId: id.nullable(),
   order: z.number(),
   image: z.object({ default: imageRef.nullable(), variants: z.array(variant(imageRef)) }),
-  ambience: z.object({
-    default: ambienceRef.nullable(),
-    variants: z.array(variant(ambienceRef.nullable())),
-  }),
-  music: z.discriminatedUnion("mode", [
+  audio: z.discriminatedUnion("mode", [
     z.object({ mode: z.literal("none") }),
     z.object({
       mode: z.literal("filter"),
@@ -99,13 +94,12 @@ export type Track = Project["tracks"][number];
 export type Effect = Project["effects"][number];
 export type Folder = Project["folders"][number];
 export type Scene = Project["scenes"][number];
-export type SceneMusic = Scene["music"];
+export type SceneAudio = Scene["audio"];
 /** Parameter ID to accepted value IDs. An empty list is a broken condition and never matches. */
 export type Conditions = Record<Id, Id[]>;
 export type ImageRef = z.infer<typeof imageRef>;
-export type AmbienceRef = z.infer<typeof ambienceRef>;
 export type TagFilter = z.infer<typeof tagFilter>;
-export type MusicRule = Extract<SceneMusic, { mode: "filter" }>["rules"][number];
+export type AudioRule = Extract<SceneAudio, { mode: "filter" }>["rules"][number];
 export type Fit = z.infer<typeof fitSchema>;
 export interface Variant<T> {
   id: Id;
@@ -144,8 +138,7 @@ export function createScene(sceneName: string, folderId: Id | null, order: numbe
     folderId,
     order,
     image: { default: null, variants: [] },
-    ambience: { default: null, variants: [] },
-    music: { mode: "none" },
+    audio: { mode: "none" },
     pinnedEffectIds: [],
   };
 }
@@ -155,8 +148,6 @@ export function referencedAssetIds(project: Project): Set<Id> {
   for (const scene of project.scenes) {
     if (scene.image.default) ids.add(scene.image.default.assetId);
     for (const v of scene.image.variants) ids.add(v.content.assetId);
-    if (scene.ambience.default) ids.add(scene.ambience.default.assetId);
-    for (const v of scene.ambience.variants) if (v.content) ids.add(v.content.assetId);
   }
   for (const track of project.tracks) ids.add(track.assetId);
   for (const effect of project.effects) ids.add(effect.assetId);

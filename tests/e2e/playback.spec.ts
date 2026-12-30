@@ -1,24 +1,10 @@
-import { randomBytes } from "node:crypto";
-import { join } from "node:path";
-import { writeFile } from "node:fs/promises";
 import type { Page } from "@playwright/test";
-import { importFile } from "../../src/main/importer.ts";
-import { ProjectSession } from "../../src/main/session.ts";
-import { makeWav } from "../helpers/media.ts";
 import { buildProject, expect, expectShown, goLive, kill, launch, test, type RunningApp } from "./app.ts";
 
 let running: RunningApp;
 test.afterEach(() => kill(running));
 
-/** Noise, because a tone could cancel itself out where the ends of a loop overlap. */
-function noiseWav(seconds: number): Buffer {
-  const wav = makeWav(seconds, 1, 48_000);
-  const noise = randomBytes(wav.length - 44);
-  for (let i = 0; i < noise.length; i += 2) wav.writeInt16LE((noise.readInt16LE(i) / 4) | 0, 44 + i);
-  return wav;
-}
-
-/** Measures the first thing something is connected to from now on, which is the bus. */
+/** Measures the first gain node something is connected to from now on. */
 const tap = (control: Page) =>
   control.evaluate(() => {
     const original = AudioNode.prototype.connect as (this: AudioNode, ...args: unknown[]) => AudioNode;
@@ -41,29 +27,13 @@ const tap = (control: Page) =>
   });
 const levels = (control: Page) => control.evaluate(() => (window as unknown as { levels: number[] }).levels.splice(0));
 
-test("ambience loops without a gap (AU-2), and Stop audio silences it", async ({ folder }) => {
-  const file = await buildProject(folder, (p) => p.scenes.forEach((s) => (s.music = { mode: "none" })));
-  const { session, project } = await ProjectSession.open(join(folder, "build"), file);
-  await writeFile(join(folder, "noise.wav"), noiseWav(2));
-  const loop = await importFile(session, join(folder, "noise.wav"), "audio");
-  if (!loop.ok) throw new Error(loop.error);
-  project.assets.push(loop.file.asset);
-  project.scenes[0]!.ambience.default = { assetId: loop.file.asset.id, gainDb: 0 };
-  await session.save(project, file);
-  await session.close();
-
-  running = await launch(folder, file);
+test("Stop audio silences the track, and it comes back", async ({ folder }) => {
+  running = await launch(folder, await buildProject(folder));
   const { control } = running;
   await tap(control);
   await goLive(control, "Scene red");
-  await control.waitForTimeout(1000);
-  await levels(control);
-  await control.waitForTimeout(7000);
-  const measured = (await levels(control)).sort((a, b) => a - b);
-  const median = measured[Math.floor(measured.length / 2)]!;
-  expect(median).toBeGreaterThan(0.02);
-  // Four or so loop points passed. Even the quietest 20 ms must stay close to the usual level.
-  expect(measured[0]! / median).toBeGreaterThan(0.6);
+  await control.waitForTimeout(1500);
+  expect((await levels(control)).at(-1)).toBeGreaterThan(0.02);
 
   await control.getByRole("button", { name: "Stop audio" }).click();
   await control.waitForTimeout(600);
@@ -76,7 +46,7 @@ test("ambience loops without a gap (AU-2), and Stop audio silences it", async ({
 });
 
 test("effects are audible and stop on request", async ({ folder }) => {
-  const file = await buildProject(folder, (p) => (p.scenes[0]!.ambience.default = null));
+  const file = await buildProject(folder, (p) => p.scenes.forEach((s) => (s.audio = { mode: "none" })));
   running = await launch(folder, file);
   const { control } = running;
   await tap(control);

@@ -5,7 +5,7 @@ import { formatTime, Thumb } from "../components/common.tsx";
 import { byOrder, descendantFolderIds, foldersIn } from "../state/edits.ts";
 import {
   goLive,
-  music,
+  audio,
   pinnedEffects,
   preloadScene,
   previewElement,
@@ -205,12 +205,12 @@ function PlayerView() {
 }
 
 function NowPlaying() {
-  const { track, manual, paused, noMatch } = useLive((s) => s.music);
+  const { track, manual, paused, noMatch } = useLive((s) => s.audio);
   const stopped = useLive((s) => s.audioStopped);
-  const hasMusic = useLive((s) => s.applied !== null && s.applied.resolved.filter !== null);
+  const hasAudio = useLive((s) => s.applied !== null && s.applied.resolved.filter !== null);
   return (
-    <section className="panel" aria-label="Music">
-      <h2>Music</h2>
+    <section className="panel" aria-label="Audio">
+      <h2>Audio</h2>
       {track ? (
         <>
           <p className="track-title">{track.title}</p>
@@ -223,14 +223,14 @@ function NowPlaying() {
           <Progress />
         </>
       ) : (
-        <p className="hint">{noMatch ? "Nothing is playing." : hasMusic ? "Choosing a track..." : "No music for this scene."}</p>
+        <p className="hint">{noMatch ? "Nothing is playing." : hasAudio ? "Choosing a track..." : "No audio for this scene."}</p>
       )}
       {noMatch && <NoMatchWarning />}
       <div className="button-row">
-        <button type="button" disabled={stopped} aria-pressed={paused} onClick={() => music.togglePause()}>
+        <button type="button" disabled={stopped} aria-pressed={paused} onClick={() => audio.togglePause()}>
           {paused ? "Resume" : "Pause"} <kbd>Space</kbd>
         </button>
-        <button type="button" disabled={stopped || (!track && !hasMusic)} onClick={() => music.skip()}>
+        <button type="button" disabled={stopped || (!track && !hasAudio)} onClick={() => audio.skip()}>
           Next <kbd>N</kbd>
         </button>
         <button type="button" aria-pressed={stopped} onClick={toggleStopAudio}>
@@ -244,14 +244,14 @@ function NowPlaying() {
 
 export const NoMatchWarning = () => (
   <p className="warning" role="alert">
-    Warning: no track fits this scene, so no music is playing.
+    Warning: no track fits this scene, so no audio is playing.
   </p>
 );
 
 function Progress() {
-  const [progress, setProgress] = useState(() => music.progress);
+  const [progress, setProgress] = useState(() => audio.progress);
   useEffect(() => {
-    const timer = setInterval(() => setProgress(music.progress), 500);
+    const timer = setInterval(() => setProgress(audio.progress), 500);
     return () => clearInterval(timer);
   }, []);
   if (!progress) return null;
@@ -296,8 +296,7 @@ function EffectButtons() {
 
 const CHANNELS: [Bus, string][] = [
   ["master", "Master"],
-  ["music", "Music"],
-  ["ambience", "Ambience"],
+  ["audio", "Audio"],
   ["effects", "Effects"],
 ];
 

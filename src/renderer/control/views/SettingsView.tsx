@@ -22,7 +22,7 @@ export function SettingsView() {
             onChange={(ms) => ms !== undefined && edit((p) => void (p.settings.imageFadeMs = ms))}
           />
           <SecondsField
-            label="Music and ambience fade"
+            label="Audio fade"
             valueMs={project.settings.audioFadeMs}
             onChange={(ms) => ms !== undefined && edit((p) => void (p.settings.audioFadeMs = ms))}
           />

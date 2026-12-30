@@ -155,7 +155,7 @@ progress { accent-color: var(--accent); height: 8px; }
 .pinned-list li { display: flex; gap: 6px; align-items: center; }
 .pinned-list li > span { min-width: 160px; }
 
-.music-view { height: 100%; display: grid; grid-template-columns: 1fr 330px; }
+.audio-view { height: 100%; display: grid; grid-template-columns: 1fr 330px; }
 .library { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .toolbar, .selection-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 12px; }
 .selection-bar { background: #243046; padding-block: 6px; }
@@ -163,7 +163,9 @@ progress { accent-color: var(--accent); height: 8px; }
 .track-head { min-height: 30px; color: var(--muted); font-size: 12px; }
 .track-row.selected { background: #243046; }
 .track-row.playing { box-shadow: inset 3px 0 var(--accent); }
-.track-row .tag-picker { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+/* Rows have a fixed height, so tags scroll sideways. The input stays pinned in view. */
+.track-row .tag-picker { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; scroll-padding-right: 95px; }
+.track-row .tag-input { flex: none; position: sticky; right: 0; }
 .track-row .cell { display: flex; align-items: center; gap: 6px; min-width: 0; }
 input.flat { width: 100%; border-color: transparent; background: none; text-overflow: ellipsis; }
 input.flat:hover { border-color: var(--line); }

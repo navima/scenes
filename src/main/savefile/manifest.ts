@@ -8,7 +8,22 @@ export const MAX_MANIFEST_BYTES = 64 * 1024 * 1024;
 type Migration = (manifest: Record<string, unknown>) => Record<string, unknown>;
 
 /** Keyed by the version being upgraded from. Each entry produces the next version. */
-const migrations: Record<number, Migration> = {};
+const migrations: Record<number, Migration> = {
+  // Version 2 removed ambience loops and renamed scene music to audio. Anything malformed is left
+  // for the schema to reject.
+  1: (manifest) => ({
+    ...manifest,
+    scenes: Array.isArray(manifest.scenes)
+      ? manifest.scenes.map((scene: unknown) => {
+          if (typeof scene !== "object" || scene === null) return scene;
+          const upgraded: Record<string, unknown> = { ...scene, audio: (scene as { music?: unknown }).music };
+          delete upgraded.ambience;
+          delete upgraded.music;
+          return upgraded;
+        })
+      : manifest.scenes,
+  }),
+};
 
 export function upgradeManifest(
   raw: unknown,

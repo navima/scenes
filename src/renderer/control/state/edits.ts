@@ -44,8 +44,8 @@ export function duplicateScene(project: Project, id: Id): Id | null {
   const copy = JSON.parse(JSON.stringify(source)) as Scene;
   copy.id = newId();
   copy.name = `${source.name} copy`;
-  for (const variant of [...copy.image.variants, ...copy.ambience.variants]) variant.id = newId();
-  if (copy.music.mode === "filter") for (const rule of copy.music.rules) rule.id = newId();
+  for (const variant of copy.image.variants) variant.id = newId();
+  if (copy.audio.mode === "filter") for (const rule of copy.audio.rules) rule.id = newId();
   project.scenes.push(copy);
   placeScene(project, copy.id, source.folderId, source.id);
   return copy.id;
@@ -118,11 +118,8 @@ function* allConditions(project: Project): Generator<{ when: Conditions; where: 
     for (const [i, v] of scene.image.variants.entries()) {
       yield { when: v.when, where: `${scene.name}: image variant ${i + 1}` };
     }
-    for (const [i, v] of scene.ambience.variants.entries()) {
-      yield { when: v.when, where: `${scene.name}: ambience variant ${i + 1}` };
-    }
-    if (scene.music.mode === "filter") {
-      for (const [i, r] of scene.music.rules.entries()) yield { when: r.when, where: `${scene.name}: music rule ${i + 1}` };
+    if (scene.audio.mode === "filter") {
+      for (const [i, r] of scene.audio.rules.entries()) yield { when: r.when, where: `${scene.name}: audio rule ${i + 1}` };
     }
   }
 }
@@ -179,9 +176,9 @@ export function ensureTag(project: Project, name: string): Id | null {
 
 function* allFilters(project: Project): Generator<{ filter: TagFilter; where: string }> {
   for (const scene of project.scenes) {
-    if (scene.music.mode !== "filter") continue;
-    yield { filter: scene.music.filter, where: `${scene.name}: music filter` };
-    for (const [i, r] of scene.music.rules.entries()) yield { filter: r.add, where: `${scene.name}: music rule ${i + 1}` };
+    if (scene.audio.mode !== "filter") continue;
+    yield { filter: scene.audio.filter, where: `${scene.name}: audio filter` };
+    for (const [i, r] of scene.audio.rules.entries()) yield { filter: r.add, where: `${scene.name}: audio rule ${i + 1}` };
   }
 }
 
